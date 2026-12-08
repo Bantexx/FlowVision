@@ -1,0 +1,1066 @@
+{
+  "name": "CRM",
+  "schemaVersion": 2,
+  "isC4": false,
+  "exactLayout": true,
+  "blocks": [
+    {
+      "key": "users",
+      "name": "Пользователи",
+      "color": "#6366f1"
+    },
+    {
+      "key": "core",
+      "name": "CRM-ядро",
+      "color": "#2f6bff"
+    },
+    {
+      "key": "data",
+      "name": "Данные",
+      "color": "#0f9f8f"
+    },
+    {
+      "key": "external",
+      "name": "Внешние системы",
+      "color": "#64748b"
+    },
+    {
+      "key": "sales",
+      "name": "Продажи",
+      "color": "#7c5cff"
+    },
+    {
+      "key": "clients",
+      "name": "Клиенты",
+      "color": "#d97706"
+    },
+    {
+      "key": "platform",
+      "name": "Платформа",
+      "color": "#0891b2"
+    }
+  ],
+  "diagrams": [
+    {
+      "key": "overview",
+      "name": "Обзор CRM",
+      "showTechnologies": true
+    },
+    {
+      "key": "modules",
+      "name": "Модули API"
+    },
+    {
+      "key": "deal",
+      "name": "Сделка: состав"
+    }
+  ],
+  "components": [
+    {
+      "key": "manager",
+      "name": "Менеджер по продажам",
+      "kind": "Interface",
+      "blockKey": "users",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Работает с лидами и сделками: звонит, пишет письма и ставит задачи прямо из карточки."
+    },
+    {
+      "key": "admin",
+      "name": "Администратор CRM",
+      "kind": "Interface",
+      "blockKey": "users",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Настраивает воронку, обязательные поля, роли и интеграции."
+    },
+    {
+      "key": "web",
+      "name": "Веб-интерфейс CRM",
+      "kind": "Interface",
+      "blockKey": "core",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "SPA на React: список лидов, доска сделок, карточки клиентов и отчёты.",
+      "technologies": [
+        "react",
+        "typescript"
+      ],
+      "implementation": {
+        "repository": "acme/crm",
+        "branch": "main",
+        "path": "web/src"
+      }
+    },
+    {
+      "key": "api",
+      "name": "API CRM",
+      "kind": "Gateway",
+      "blockKey": "core",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "REST /api: лиды, сделки, контакты, задачи. Проверяет права, валидирует поля, отдаёт данные интерфейсу.",
+      "technologies": [
+        "dotnet",
+        "efcore"
+      ],
+      "implementation": {
+        "repository": "acme/crm",
+        "branch": "main",
+        "path": "src/Crm.Api"
+      }
+    },
+    {
+      "key": "worker",
+      "name": "Обработчик заявок и задач",
+      "kind": "Service",
+      "blockKey": "core",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Забирает заявки с сайта, разбирает почту, синхронизирует звонки, отправляет рассылки и считает ночные отчёты.",
+      "technologies": [
+        "dotnet"
+      ]
+    },
+    {
+      "key": "db",
+      "name": "PostgreSQL",
+      "kind": "Storage",
+      "blockKey": "data",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Компании, контакты, лиды, сделки, задачи и история изменений.",
+      "technologies": [
+        "postgres"
+      ],
+      "tags": [
+        {
+          "group": "criticality",
+          "value": "high"
+        }
+      ]
+    },
+    {
+      "key": "cache",
+      "name": "Redis",
+      "kind": "Storage",
+      "blockKey": "data",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Сессии, справочники и счётчики непрочитанного.",
+      "technologies": [
+        "redis"
+      ]
+    },
+    {
+      "key": "files",
+      "name": "S3-хранилище",
+      "kind": "Storage",
+      "blockKey": "data",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Вложения писем, записи звонков и документы сделок.",
+      "technologies": [
+        "s3"
+      ],
+      "tags": [
+        {
+          "group": "data",
+          "value": "pii"
+        }
+      ]
+    },
+    {
+      "key": "site",
+      "name": "Сайт с веб-формами",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Форма «Оставить заявку» отправляет лид в CRM.",
+      "status": "Active"
+    },
+    {
+      "key": "mail",
+      "name": "Корпоративная почта",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Exchange: входящие письма клиентов и исходящие ответы менеджеров.",
+      "technologies": [
+        "exchange"
+      ]
+    },
+    {
+      "key": "tel",
+      "name": "Облачная телефония",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "SIP/WebRTC: звонки из карточки и записи разговоров.",
+      "technologies": [
+        "sip"
+      ]
+    },
+    {
+      "key": "erp",
+      "name": "1С: Бухгалтерия",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "overview"
+      ],
+      "description": "Счета и статусы оплат по сделкам.",
+      "technologies": [
+        "erp1c"
+      ],
+      "tags": [
+        {
+          "group": "criticality",
+          "value": "high"
+        }
+      ]
+    },
+    {
+      "key": "auth",
+      "name": "Аутентификация и роли",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "platform",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Вход по паролю и SSO, роли менеджер и администратор, права на поля и сделки."
+    },
+    {
+      "key": "reports",
+      "name": "Отчёты и дашборды",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "platform",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Воронка, конверсия, выручка и нагрузка менеджеров."
+    },
+    {
+      "key": "notifications",
+      "name": "Уведомления",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "platform",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Письма и внутренние оповещения о задачах, этапах и упоминаниях."
+    },
+    {
+      "key": "integrations",
+      "name": "Интеграции",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "platform",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Адаптеры почты, телефонии и 1С: маппинг полей, повторы и журнал обмена."
+    },
+    {
+      "key": "legacy-import",
+      "name": "Импорт из Excel (старый)",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "platform",
+      "diagrams": [
+        "modules"
+      ],
+      "status": "Deprecated",
+      "description": "Разовый перенос лидов из XLS; заменяется мастером импорта."
+    },
+    {
+      "key": "leads",
+      "name": "Лиды",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "sales",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Заявки, источники, квалификация и конвертация в сделку.",
+      "tags": [
+        {
+          "group": "data",
+          "value": "pii"
+        },
+        {
+          "group": "criticality",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "key": "deals",
+      "name": "Сделки и воронка",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "sales",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Сделки, этапы воронки, суммы и участники.",
+      "tags": [
+        {
+          "group": "data",
+          "value": "pii"
+        },
+        {
+          "group": "criticality",
+          "value": "high"
+        }
+      ]
+    },
+    {
+      "key": "contacts",
+      "name": "Контакты и компании",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "clients",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Карточки людей и компаний, дубли, история общения.",
+      "tags": [
+        {
+          "group": "data",
+          "value": "pii"
+        },
+        {
+          "group": "criticality",
+          "value": "medium"
+        }
+      ]
+    },
+    {
+      "key": "activities",
+      "name": "Задачи и звонки",
+      "parentKey": "api",
+      "kind": "Module",
+      "blockKey": "clients",
+      "diagrams": [
+        "modules"
+      ],
+      "description": "Задачи, встречи, звонки и письма в таймлайне клиента."
+    },
+    {
+      "key": "deal-card",
+      "name": "Карточка сделки",
+      "parentKey": "deals",
+      "kind": "Module",
+      "blockKey": "sales",
+      "diagrams": [
+        "deal"
+      ],
+      "description": "Сумма, валюта, участники, следующий шаг и вложения."
+    },
+    {
+      "key": "pipeline",
+      "name": "Смена этапа",
+      "parentKey": "deals",
+      "kind": "Module",
+      "blockKey": "sales",
+      "diagrams": [
+        "deal"
+      ],
+      "description": "Правила перехода: обязательные поля и автоматические задачи."
+    },
+    {
+      "key": "price",
+      "name": "Расчёт суммы",
+      "parentKey": "deals",
+      "kind": "Module",
+      "blockKey": "sales",
+      "diagrams": [
+        "deal"
+      ],
+      "description": "Позиции, скидки, налоги и сценарии прайса."
+    },
+    {
+      "key": "history",
+      "name": "История изменений",
+      "parentKey": "deals",
+      "kind": "Module",
+      "blockKey": "sales",
+      "diagrams": [
+        "deal"
+      ],
+      "description": "Аудит полей, этапов и правок участников."
+    }
+  ],
+  "placements": [
+    {
+      "diagram": "overview",
+      "component": "manager",
+      "x": 98,
+      "y": 154
+    },
+    {
+      "diagram": "overview",
+      "component": "admin",
+      "x": 98,
+      "y": 290
+    },
+    {
+      "diagram": "overview",
+      "component": "web",
+      "x": 478,
+      "y": 154
+    },
+    {
+      "diagram": "overview",
+      "component": "api",
+      "x": 770,
+      "y": 154
+    },
+    {
+      "diagram": "overview",
+      "component": "worker",
+      "x": 1062,
+      "y": 154
+    },
+    {
+      "diagram": "overview",
+      "component": "db",
+      "x": 478,
+      "y": 374
+    },
+    {
+      "diagram": "overview",
+      "component": "cache",
+      "x": 758,
+      "y": 374
+    },
+    {
+      "diagram": "overview",
+      "component": "files",
+      "x": 1038,
+      "y": 374
+    },
+    {
+      "diagram": "overview",
+      "component": "site",
+      "x": 1398,
+      "y": 154
+    },
+    {
+      "diagram": "overview",
+      "component": "mail",
+      "x": 1398,
+      "y": 310
+    },
+    {
+      "diagram": "overview",
+      "component": "tel",
+      "x": 1398,
+      "y": 466
+    },
+    {
+      "diagram": "overview",
+      "component": "erp",
+      "x": 1398,
+      "y": 622
+    },
+    {
+      "diagram": "modules",
+      "component": "auth",
+      "x": 98,
+      "y": 154
+    },
+    {
+      "diagram": "modules",
+      "component": "reports",
+      "x": 98,
+      "y": 290
+    },
+    {
+      "diagram": "modules",
+      "component": "notifications",
+      "x": 98,
+      "y": 426
+    },
+    {
+      "diagram": "modules",
+      "component": "integrations",
+      "x": 98,
+      "y": 562
+    },
+    {
+      "diagram": "modules",
+      "component": "legacy-import",
+      "x": 98,
+      "y": 698
+    },
+    {
+      "diagram": "modules",
+      "component": "leads",
+      "x": 438,
+      "y": 154
+    },
+    {
+      "diagram": "modules",
+      "component": "deals",
+      "x": 438,
+      "y": 290
+    },
+    {
+      "diagram": "modules",
+      "component": "contacts",
+      "x": 778,
+      "y": 154
+    },
+    {
+      "diagram": "modules",
+      "component": "activities",
+      "x": 778,
+      "y": 290
+    },
+    {
+      "diagram": "deal",
+      "component": "deal-card",
+      "x": 98,
+      "y": 154
+    },
+    {
+      "diagram": "deal",
+      "component": "pipeline",
+      "x": 378,
+      "y": 154
+    },
+    {
+      "diagram": "deal",
+      "component": "price",
+      "x": 98,
+      "y": 280
+    },
+    {
+      "diagram": "deal",
+      "component": "history",
+      "x": 378,
+      "y": 280
+    }
+  ],
+  "blockPlacements": [
+    {
+      "diagram": "overview",
+      "block": "users",
+      "x": 80,
+      "y": 120
+    },
+    {
+      "diagram": "overview",
+      "block": "core",
+      "x": 460,
+      "y": 120
+    },
+    {
+      "diagram": "overview",
+      "block": "data",
+      "x": 460,
+      "y": 340
+    },
+    {
+      "diagram": "overview",
+      "block": "external",
+      "x": 1380,
+      "y": 120
+    },
+    {
+      "diagram": "modules",
+      "block": "platform",
+      "x": 80,
+      "y": 120
+    },
+    {
+      "diagram": "modules",
+      "block": "sales",
+      "x": 420,
+      "y": 120
+    },
+    {
+      "diagram": "modules",
+      "block": "clients",
+      "x": 760,
+      "y": 120
+    },
+    {
+      "diagram": "deal",
+      "block": "sales",
+      "x": 80,
+      "y": 120
+    }
+  ],
+  "blockSizes": [
+    {
+      "diagram": "overview",
+      "block": "users",
+      "width": 288,
+      "height": 284
+    },
+    {
+      "diagram": "overview",
+      "block": "core",
+      "width": 848,
+      "height": 148
+    },
+    {
+      "diagram": "overview",
+      "block": "data",
+      "width": 848,
+      "height": 148
+    },
+    {
+      "diagram": "overview",
+      "block": "external",
+      "width": 288,
+      "height": 616
+    },
+    {
+      "diagram": "modules",
+      "block": "platform",
+      "width": 288,
+      "height": 692
+    },
+    {
+      "diagram": "modules",
+      "block": "sales",
+      "width": 288,
+      "height": 284
+    },
+    {
+      "diagram": "modules",
+      "block": "clients",
+      "width": 288,
+      "height": 284
+    },
+    {
+      "diagram": "deal",
+      "block": "sales",
+      "width": 568,
+      "height": 274
+    }
+  ],
+  "relationships": [
+    {
+      "key": "manager-web",
+      "source": "manager",
+      "target": "web",
+      "name": "Работает в интерфейсе",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "admin-web",
+      "source": "admin",
+      "target": "web",
+      "name": "Настраивает воронку и права",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "web-api",
+      "source": "web",
+      "target": "api",
+      "name": "REST /api",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "api-worker",
+      "source": "api",
+      "target": "worker",
+      "name": "Ставит задачи в очередь",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "api-db",
+      "source": "api",
+      "target": "db",
+      "name": "Читает и пишет модель",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "api-cache",
+      "source": "api",
+      "target": "cache",
+      "name": "Сессии и справочники",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "api-files",
+      "source": "api",
+      "target": "files",
+      "name": "Сохраняет вложения",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "worker-db",
+      "source": "worker",
+      "target": "db",
+      "name": "Считает отчёты, чистит дубли",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "worker-files",
+      "source": "worker",
+      "target": "files",
+      "name": "Складывает записи звонков",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "site-worker",
+      "source": "site",
+      "target": "worker",
+      "name": "Передаёт заявку с формы",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "worker-mail",
+      "source": "worker",
+      "target": "mail",
+      "name": "Отправляет письма и рассылки",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "mail-worker",
+      "source": "mail",
+      "target": "worker",
+      "name": "Входящие письма (IMAP)",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "worker-tel",
+      "source": "worker",
+      "target": "tel",
+      "name": "Заказывает звонок и запись",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "tel-worker",
+      "source": "tel",
+      "target": "worker",
+      "name": "Возвращает запись разговора",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "worker-erp",
+      "source": "worker",
+      "target": "erp",
+      "name": "Выгружает счёт по сделке",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "erp-worker",
+      "source": "erp",
+      "target": "worker",
+      "name": "Возвращает статус оплаты",
+      "protocol": "Http",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "lead-deal",
+      "source": "leads",
+      "target": "deals",
+      "name": "Конвертирует лид в сделку",
+      "protocol": "Http",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "deal-contact",
+      "source": "deals",
+      "target": "contacts",
+      "name": "Подставляет контакт и компанию",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "deal-activity",
+      "source": "deals",
+      "target": "activities",
+      "name": "Назначает следующий шаг",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "deal-report",
+      "source": "deals",
+      "target": "reports",
+      "name": "Отдаёт воронку и суммы",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "auth-deal",
+      "source": "auth",
+      "target": "deals",
+      "name": "Проверяет права на сделку",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "integ-lead",
+      "source": "integrations",
+      "target": "leads",
+      "name": "Импортирует заявки и письма",
+      "protocol": "Http",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "notify-integ",
+      "source": "notifications",
+      "target": "integrations",
+      "name": "Отдаёт письмо на отправку",
+      "protocol": "Http",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "activity-notify",
+      "source": "activities",
+      "target": "notifications",
+      "name": "Напоминает о задаче",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "legacy-lead",
+      "source": "legacy-import",
+      "target": "leads",
+      "name": "Импортирует лиды из XLS (устарело)",
+      "diagrams": [
+        "modules"
+      ]
+    },
+    {
+      "key": "card-stage",
+      "source": "deal-card",
+      "target": "pipeline",
+      "name": "Меняет этап",
+      "diagrams": [
+        "deal"
+      ]
+    },
+    {
+      "key": "price-card",
+      "source": "price",
+      "target": "deal-card",
+      "name": "Заполняет сумму",
+      "diagrams": [
+        "deal"
+      ]
+    },
+    {
+      "key": "card-history",
+      "source": "deal-card",
+      "target": "history",
+      "name": "Пишет аудит",
+      "diagrams": [
+        "deal"
+      ]
+    },
+    {
+      "key": "stage-history",
+      "source": "pipeline",
+      "target": "history",
+      "name": "Фиксирует переход",
+      "diagrams": [
+        "deal"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "name": "Заявка с сайта",
+      "diagram": "overview",
+      "owner": "worker",
+      "steps": [
+        "site-worker",
+        "worker-db"
+      ]
+    },
+    {
+      "name": "Письмо клиента",
+      "diagram": "overview",
+      "owner": "worker",
+      "steps": [
+        "mail-worker",
+        "worker-db",
+        "worker-files"
+      ]
+    },
+    {
+      "name": "Лид → сделка → задача",
+      "diagram": "modules",
+      "owner": "leads",
+      "steps": [
+        "lead-deal",
+        "deal-activity",
+        "activity-notify"
+      ]
+    }
+  ],
+  "technologies": [
+    {
+      "key": "react",
+      "name": "React 19",
+      "category": "Фронтенд",
+      "documentation": "https://react.dev"
+    },
+    {
+      "key": "typescript",
+      "name": "TypeScript 5",
+      "category": "Фронтенд",
+      "documentation": "https://www.typescriptlang.org/docs/"
+    },
+    {
+      "key": "dotnet",
+      "name": ".NET 10",
+      "category": "Бэкенд",
+      "documentation": "https://learn.microsoft.com/dotnet/"
+    },
+    {
+      "key": "efcore",
+      "name": "EF Core 10",
+      "category": "Бэкенд",
+      "documentation": "https://learn.microsoft.com/ef/core/"
+    },
+    {
+      "key": "postgres",
+      "name": "PostgreSQL 17",
+      "category": "Данные",
+      "documentation": "https://www.postgresql.org/docs/17/"
+    },
+    {
+      "key": "redis",
+      "name": "Redis 7",
+      "category": "Данные",
+      "documentation": "https://redis.io/docs/"
+    },
+    {
+      "key": "s3",
+      "name": "S3",
+      "category": "Хранилище",
+      "documentation": "https://docs.aws.amazon.com/s3/"
+    },
+    {
+      "key": "exchange",
+      "name": "Exchange / IMAP",
+      "category": "Интеграции",
+      "documentation": "https://learn.microsoft.com/exchange/"
+    },
+    {
+      "key": "sip",
+      "name": "SIP / WebRTC",
+      "category": "Интеграции",
+      "documentation": "https://www.rfc-editor.org/rfc/rfc3261"
+    },
+    {
+      "key": "erp1c",
+      "name": "1С 8.3",
+      "category": "Интеграции",
+      "documentation": "https://its.1c.ru/"
+    }
+  ],
+  "tagGroups": [
+    {
+      "key": "data",
+      "name": "Класс данных",
+      "values": [
+        {
+          "key": "pii",
+          "name": "Персональные данные",
+          "color": "#dc2626"
+        },
+        {
+          "key": "contract",
+          "name": "Договоры",
+          "color": "#2563eb"
+        }
+      ]
+    },
+    {
+      "key": "criticality",
+      "name": "Критичность",
+      "values": [
+        {
+          "key": "high",
+          "name": "Высокая",
+          "color": "#f97316"
+        },
+        {
+          "key": "medium",
+          "name": "Средняя",
+          "color": "#0891b2"
+        }
+      ]
+    }
+  ]
+}
