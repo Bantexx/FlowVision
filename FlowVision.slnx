@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FlowVision.Application/FlowVision.Application.csproj" />
+    <Project Path="src/FlowVision.Domain/FlowVision.Domain.csproj" />
+    <Project Path="src/FlowVision.Infrastructure/FlowVision.Infrastructure.csproj" />
+    <Project Path="src/FlowVision.Shared/FlowVision.Shared.csproj" />
+    <Project Path="src/FlowVision.WebApi/FlowVision.WebApi.csproj" />
+    <Project Path="src/Modules/FlowVision.Actuality/FlowVision.Actuality.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FlowVision.Tests/FlowVision.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,1211 @@
+{
+  "name": "CRAG",
+  "blocks": [
+    {
+      "key": "clients",
+      "name": "Клиенты",
+      "color": "#0ea5e9"
+    },
+    {
+      "key": "entry",
+      "name": "Точки входа",
+      "color": "#2f6bff"
+    },
+    {
+      "key": "services",
+      "name": "Прикладные сервисы",
+      "color": "#7c5cff"
+    },
+    {
+      "key": "workers",
+      "name": "Обработка документов",
+      "color": "#d97706"
+    },
+    {
+      "key": "plugins",
+      "name": "Плагины источников",
+      "color": "#0f9f8f"
+    },
+    {
+      "key": "external",
+      "name": "Внешние системы",
+      "color": "#64748b"
+    }
+  ],
+  "diagrams": [
+    {
+      "key": "calls",
+      "name": "HTTP · gRPC вызовы"
+    },
+    {
+      "key": "overview",
+      "name": "Обзор CRAG"
+    }
+  ],
+  "components": [
+    {
+      "key": "frontend",
+      "name": "Frontend (Angular)",
+      "description": "SPA администратора и пользователя: HTTP /api/v1, WebSocket для ответов LLM и прогресса.",
+      "kind": "Interface",
+      "blockKey": "clients",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "mcp-client",
+      "name": "MCP-клиент",
+      "description": "Внешний агент, который обращается к CRAG по Streamable HTTP /mcp с PAT пользователя.",
+      "kind": "External",
+      "blockKey": "clients",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "backend",
+      "name": "Backend (ASP.NET Core)",
+      "description": "HTTP API и WebSocket для браузера. Проверяет PAT через Access и вызывает внутренние сервисы по gRPC.",
+      "kind": "Gateway",
+      "blockKey": "entry",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "mcp",
+      "name": "MCP Host",
+      "description": "Самостоятельный MCP-сервер, stateless Streamable HTTP /mcp; вызывает Access, Catalog, Pipeline и Search.",
+      "kind": "Service",
+      "blockKey": "entry",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "plugin-manager",
+      "name": "PluginManager",
+      "description": "Реестр интеграций и источников: связь с плагинами, источники, задания индексации.",
+      "kind": "Service",
+      "blockKey": "entry",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "access",
+      "name": "Access",
+      "description": "Пользователи, PAT и права на базы знаний. CheckAccess и ValidatePat для всех сервисов.",
+      "kind": "Service",
+      "blockKey": "services",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "catalog",
+      "name": "Catalog",
+      "description": "Каталог баз знаний и файлов, дедупликация и копирование индексов, S3 и Elasticsearch.",
+      "kind": "Service",
+      "blockKey": "services",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "search",
+      "name": "Search",
+      "description": "Гибридный поиск по Elasticsearch: эмбеддинг запроса, RRF и необязательный rerank.",
+      "kind": "Service",
+      "blockKey": "services",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "analytics",
+      "name": "Analytics",
+      "description": "Отчёты по обработке файлов и поисковым запросам из ClickHouse и PostgreSQL.",
+      "kind": "Service",
+      "blockKey": "services",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "pipeline",
+      "name": "Pipeline",
+      "description": "Оркестратор обработки: операции, стадии Parse → Chunk → Embed → Index, состояние в Redis.",
+      "kind": "Service",
+      "blockKey": "workers",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "parse",
+      "name": "Parse worker",
+      "description": "Разбирает оригинал из S3, при необходимости вызывает PaddleOCR-VL и пишет ParsedDocument.",
+      "kind": "Service",
+      "blockKey": "workers",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "chunk",
+      "name": "Chunk worker",
+      "description": "Строит чанки по ParsedDocument и публикует задачи Embed в RabbitMQ.",
+      "kind": "Service",
+      "blockKey": "workers",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "embed",
+      "name": "Embed worker",
+      "description": "Получает dense-вектор чанка: переиспользует готовый в Elasticsearch или вызывает TEI.",
+      "kind": "Service",
+      "blockKey": "workers",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "index",
+      "name": "Index worker",
+      "description": "Пишет чанки с вектором в Elasticsearch.",
+      "kind": "Service",
+      "blockKey": "workers",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "nextcloud",
+      "name": "Nextcloud",
+      "description": "Плагин-источник Nextcloud: gRPC-контракт Connect и ListResources.",
+      "kind": "Service",
+      "blockKey": "plugins",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "confluence",
+      "name": "Confluence",
+      "description": "Плагин-источник Confluence: gRPC-контракт Connect и ListResources.",
+      "kind": "Service",
+      "blockKey": "plugins",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "jive",
+      "name": "Jive",
+      "description": "Плагин-источник Jive: gRPC-контракт Connect и ListResources.",
+      "kind": "Service",
+      "blockKey": "plugins",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "llm",
+      "name": "LLM",
+      "description": "OpenAI-совместимый провайдер ответов чата (HTTP).",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "embedding",
+      "name": "Embedding (TEI)",
+      "description": "TEI-совместимый endpoint /v1/embeddings, модель BGE-M3, dense vector[1024].",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "rerank",
+      "name": "Rerank (TEI)",
+      "description": "Сервис переранжирования выдачи поиска (HTTP).",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "ocr",
+      "name": "PaddleOCR-VL",
+      "description": "Внешний OCR по HTTP /layout-parsing для растровых изображений и PDF.",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "onlyoffice",
+      "name": "ONLYOFFICE",
+      "description": "Просмотр Office-файлов: подписанная конфигурация и api.js (HTTP).",
+      "kind": "External",
+      "blockKey": "external",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "key": "postgres",
+      "name": "PostgreSQL",
+      "description": "Схемы сервисов: users/ACL, catalog, ingestion, integrations, backend_chat.",
+      "kind": "Storage",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "elasticsearch",
+      "name": "Elasticsearch",
+      "description": "Индексы чанков и векторов для гибридного поиска.",
+      "kind": "Storage",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "seaweedfs",
+      "name": "SeaweedFS (S3)",
+      "description": "Оригиналы файлов и артефакты Parse.",
+      "kind": "Storage",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "redis",
+      "name": "Redis",
+      "description": "Состояние задач воркеров, claim/lease и cancel-флаги.",
+      "kind": "Storage",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "clickhouse",
+      "name": "ClickHouse",
+      "description": "События поиска и отчёты Analytics.",
+      "kind": "Storage",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "rabbit-parse",
+      "name": "ParseQueue",
+      "description": "Очередь заданий Parse.",
+      "kind": "Queue",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "rabbit-chunk",
+      "name": "ChunkQueue",
+      "description": "Очередь заданий Chunk.",
+      "kind": "Queue",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "rabbit-embed",
+      "name": "EmbedQueue",
+      "description": "Очередь заданий Embed.",
+      "kind": "Queue",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "key": "rabbit-index",
+      "name": "IndexQueue",
+      "description": "Очередь заданий Index.",
+      "kind": "Queue",
+      "blockKey": null,
+      "diagrams": [
+        "overview"
+      ]
+    }
+  ],
+  "placements": [
+    {
+      "diagram": "calls",
+      "component": "frontend",
+      "x": 60.0,
+      "y": 60.0
+    },
+    {
+      "diagram": "calls",
+      "component": "mcp-client",
+      "x": 420.0,
+      "y": 60.0
+    },
+    {
+      "diagram": "calls",
+      "component": "backend",
+      "x": 60.0,
+      "y": 300.0
+    },
+    {
+      "diagram": "calls",
+      "component": "mcp",
+      "x": 420.0,
+      "y": 300.0
+    },
+    {
+      "diagram": "calls",
+      "component": "plugin-manager",
+      "x": 780.0,
+      "y": 300.0
+    },
+    {
+      "diagram": "calls",
+      "component": "access",
+      "x": 60.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "calls",
+      "component": "catalog",
+      "x": 420.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "calls",
+      "component": "search",
+      "x": 780.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "calls",
+      "component": "analytics",
+      "x": 1140.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "calls",
+      "component": "pipeline",
+      "x": 60.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "calls",
+      "component": "parse",
+      "x": 420.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "calls",
+      "component": "embed",
+      "x": 1140.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "calls",
+      "component": "nextcloud",
+      "x": 60.0,
+      "y": 1020.0
+    },
+    {
+      "diagram": "calls",
+      "component": "confluence",
+      "x": 420.0,
+      "y": 1020.0
+    },
+    {
+      "diagram": "calls",
+      "component": "jive",
+      "x": 780.0,
+      "y": 1020.0
+    },
+    {
+      "diagram": "calls",
+      "component": "llm",
+      "x": 60.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "calls",
+      "component": "embedding",
+      "x": 420.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "calls",
+      "component": "rerank",
+      "x": 780.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "calls",
+      "component": "ocr",
+      "x": 1140.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "calls",
+      "component": "onlyoffice",
+      "x": 1500.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "overview",
+      "component": "frontend",
+      "x": 60.0,
+      "y": 60.0
+    },
+    {
+      "diagram": "overview",
+      "component": "mcp-client",
+      "x": 420.0,
+      "y": 60.0
+    },
+    {
+      "diagram": "overview",
+      "component": "backend",
+      "x": 60.0,
+      "y": 300.0
+    },
+    {
+      "diagram": "overview",
+      "component": "mcp",
+      "x": 420.0,
+      "y": 300.0
+    },
+    {
+      "diagram": "overview",
+      "component": "plugin-manager",
+      "x": 780.0,
+      "y": 300.0
+    },
+    {
+      "diagram": "overview",
+      "component": "access",
+      "x": 60.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "overview",
+      "component": "catalog",
+      "x": 420.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "overview",
+      "component": "search",
+      "x": 780.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "overview",
+      "component": "analytics",
+      "x": 1140.0,
+      "y": 540.0
+    },
+    {
+      "diagram": "overview",
+      "component": "pipeline",
+      "x": 60.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "overview",
+      "component": "parse",
+      "x": 420.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "overview",
+      "component": "chunk",
+      "x": 780.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "overview",
+      "component": "embed",
+      "x": 1140.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "overview",
+      "component": "index",
+      "x": 1500.0,
+      "y": 780.0
+    },
+    {
+      "diagram": "overview",
+      "component": "nextcloud",
+      "x": 60.0,
+      "y": 1020.0
+    },
+    {
+      "diagram": "overview",
+      "component": "confluence",
+      "x": 420.0,
+      "y": 1020.0
+    },
+    {
+      "diagram": "overview",
+      "component": "jive",
+      "x": 780.0,
+      "y": 1020.0
+    },
+    {
+      "diagram": "overview",
+      "component": "llm",
+      "x": 60.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "overview",
+      "component": "embedding",
+      "x": 420.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "overview",
+      "component": "rerank",
+      "x": 780.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "overview",
+      "component": "ocr",
+      "x": 1140.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "overview",
+      "component": "onlyoffice",
+      "x": 1500.0,
+      "y": 1260.0
+    },
+    {
+      "diagram": "overview",
+      "component": "postgres",
+      "x": 60.0,
+      "y": 1500.0
+    },
+    {
+      "diagram": "overview",
+      "component": "elasticsearch",
+      "x": 420.0,
+      "y": 1500.0
+    },
+    {
+      "diagram": "overview",
+      "component": "seaweedfs",
+      "x": 780.0,
+      "y": 1500.0
+    },
+    {
+      "diagram": "overview",
+      "component": "redis",
+      "x": 1140.0,
+      "y": 1500.0
+    },
+    {
+      "diagram": "overview",
+      "component": "clickhouse",
+      "x": 1500.0,
+      "y": 1500.0
+    },
+    {
+      "diagram": "overview",
+      "component": "rabbit-parse",
+      "x": 60.0,
+      "y": 1740.0
+    },
+    {
+      "diagram": "overview",
+      "component": "rabbit-chunk",
+      "x": 420.0,
+      "y": 1740.0
+    },
+    {
+      "diagram": "overview",
+      "component": "rabbit-embed",
+      "x": 780.0,
+      "y": 1740.0
+    },
+    {
+      "diagram": "overview",
+      "component": "rabbit-index",
+      "x": 1140.0,
+      "y": 1740.0
+    }
+  ],
+  "relationships": [
+    {
+      "source": "frontend",
+      "target": "backend",
+      "name": "REST /api/v1 · WebSocket",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "mcp-client",
+      "target": "mcp",
+      "name": "Streamable HTTP /mcp",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "mcp",
+      "name": "MCP-клиент чата",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "llm",
+      "name": "Chat Completions",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "onlyoffice",
+      "name": "office-preview · api.js",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "plugin-manager",
+      "name": "API плагинов",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "access",
+      "name": "ValidatePat · CheckAccess",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "catalog",
+      "name": "KnowledgeBases · Files",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "search",
+      "name": "Search",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "pipeline",
+      "name": "StartOperation · GetProcessingInfo",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "analytics",
+      "name": "GetIngestionAnalytics",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "mcp",
+      "target": "access",
+      "name": "ValidatePat · CheckAccess",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "mcp",
+      "target": "catalog",
+      "name": "ListKnowledgeBases · UploadFile",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "mcp",
+      "target": "search",
+      "name": "Search",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "mcp",
+      "target": "pipeline",
+      "name": "GetProcessingInfo",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "analytics",
+      "target": "access",
+      "name": "ListUserResourceAccess",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "analytics",
+      "target": "catalog",
+      "name": "GetKnowledgeBase",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "analytics",
+      "target": "pipeline",
+      "name": "GetProcessingInfo",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "catalog",
+      "target": "access",
+      "name": "CheckAccess",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "search",
+      "target": "access",
+      "name": "CheckAccess",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "pipeline",
+      "target": "access",
+      "name": "CheckAccess",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "plugin-manager",
+      "target": "access",
+      "name": "Авторизация",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "plugin-manager",
+      "target": "nextcloud",
+      "name": "Connect · ListResources",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "plugin-manager",
+      "target": "confluence",
+      "name": "Connect · ListResources",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "plugin-manager",
+      "target": "jive",
+      "name": "Connect · ListResources",
+      "protocol": "Grpc",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "search",
+      "target": "embedding",
+      "name": "POST /v1/embeddings",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "search",
+      "target": "rerank",
+      "name": "TEI rerank",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "embed",
+      "target": "embedding",
+      "name": "POST /v1/embeddings",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "parse",
+      "target": "ocr",
+      "name": "POST /layout-parsing",
+      "protocol": "Http",
+      "diagrams": [
+        "calls",
+        "overview"
+      ]
+    },
+    {
+      "source": "backend",
+      "target": "postgres",
+      "name": "backend_chat",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "catalog",
+      "target": "postgres",
+      "name": "catalog",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "access",
+      "target": "postgres",
+      "name": "users · ACL",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "pipeline",
+      "target": "postgres",
+      "name": "ingestion",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "plugin-manager",
+      "target": "postgres",
+      "name": "integrations · sources",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "catalog",
+      "target": "seaweedfs",
+      "name": "S3",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "parse",
+      "target": "seaweedfs",
+      "name": "ParsedDocument",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "chunk",
+      "target": "seaweedfs",
+      "name": "Чтение артефакта",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "catalog",
+      "target": "elasticsearch",
+      "name": "Индекс",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "search",
+      "target": "elasticsearch",
+      "name": "Индекс",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "embed",
+      "target": "elasticsearch",
+      "name": "Вектор",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "index",
+      "target": "elasticsearch",
+      "name": "Индекс",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "analytics",
+      "target": "clickhouse",
+      "name": "Чтение событий",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "pipeline",
+      "target": "redis",
+      "name": "Состояние операций",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "parse",
+      "target": "redis",
+      "name": "Состояние задач",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "chunk",
+      "target": "redis",
+      "name": "Состояние задач",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "embed",
+      "target": "redis",
+      "name": "Состояние задач",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "index",
+      "target": "redis",
+      "name": "Состояние задач",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "pipeline",
+      "target": "rabbit-parse",
+      "name": "Публикация",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "rabbit-parse",
+      "target": "parse",
+      "name": "Доставка",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "parse",
+      "target": "rabbit-chunk",
+      "name": "Публикация",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "rabbit-chunk",
+      "target": "chunk",
+      "name": "Доставка",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "chunk",
+      "target": "rabbit-embed",
+      "name": "Публикация",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "rabbit-embed",
+      "target": "embed",
+      "name": "Доставка",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "embed",
+      "target": "rabbit-index",
+      "name": "Публикация",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    },
+    {
+      "source": "rabbit-index",
+      "target": "index",
+      "name": "Доставка",
+      "protocol": "Other",
+      "diagrams": [
+        "overview"
+      ]
+    }
+  ]
+}

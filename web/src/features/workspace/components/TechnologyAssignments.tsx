@@ -1,0 +1,37 @@
+import { useState } from 'react'
+import { Button, Group, Select, Text } from '@mantine/core'
+import type { Tree } from '../../../shared/api/types'
+import type { Write } from '../types'
+
+export function TechnologyAssignments({ tree, kind, id, readonly, busy, write }: {
+  tree: Tree
+  kind: 'components' | 'relationships'
+  id: string
+  readonly: boolean
+  busy: boolean
+  write: Write
+}) {
+  const [open, setOpen] = useState(false)
+  const technologies = tree.technologies ?? []
+  if (!technologies.length) return null
+  const path = '/' + kind + '/' + id + '/technologies/'
+  const assignments = kind === 'components' ? tree.componentTechnologies : tree.relationshipTechnologies
+  const ids = new Set(open ? assignments?.filter(item => item.objectId === id).map(item => item.technologyId) : [])
+
+  return <details className="inspector-disclosure tag-assignments" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Технологии</summary>
+    {open && <div className="tag-fields">
+      {technologies.filter(item => ids.has(item.id)).map(item => <Group key={item.id} justify="space-between" gap={4}>
+            <Text size="xs">{item.name}</Text>
+            {!readonly && <Button type="button" size="compact-xs" variant="subtle" disabled={busy}
+              aria-label={'Снять назначение ' + item.name}
+              onClick={() => void write(path + item.id, 'DELETE')}>Снять</Button>}
+      </Group>)}
+      {readonly ? !ids.size && <Text size="xs">Технологии не назначены</Text>
+        : <Select label="Добавить технологию" size="xs" searchable value={null} disabled={busy}
+              data={technologies.filter(item => !ids.has(item.id)).map(item => ({ value: item.id, label: item.name }))}
+              nothingFoundMessage="Технологии не найдены"
+              onChange={technologyId => { if (technologyId) void write(path + technologyId, 'PUT') }} />}
+    </div>}
+  </details>
+}

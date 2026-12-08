@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/obj
+**/bin
+**/TestResults
+**/test-results
+**/playwright-report
+.git
+.env
+*.dump
+.flowvision-release

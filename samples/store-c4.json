@@ -1,0 +1,46 @@
+{
+  "name": "Магазин",
+  "schemaVersion": 2,
+  "isC4": true,
+  "exactLayout": true,
+  "components": [
+    { "key": "customer", "name": "Покупатель", "c4Type": "Person" },
+    { "key": "store", "name": "Магазин", "c4Type": "System", "description": "Принимает и обрабатывает заказы." },
+    { "key": "payments", "name": "Платёжный шлюз", "c4Type": "System", "kind": "External" },
+    { "key": "web", "name": "Витрина", "parentKey": "store", "c4Type": "Application", "kind": "Interface" },
+    { "key": "orders-api", "name": "Orders API", "parentKey": "store", "c4Type": "Application", "description": "Оформляет заказы и запрашивает оплату." },
+    { "key": "orders-db", "name": "База заказов", "parentKey": "store", "c4Type": "DataStore", "kind": "Storage" },
+    { "key": "checkout", "name": "Оформление заказа", "parentKey": "orders-api", "c4Type": "Component", "kind": "Module" },
+    { "key": "order-repository", "name": "Репозиторий заказов", "parentKey": "orders-api", "c4Type": "Component", "kind": "Module" },
+    { "key": "stock-check", "name": "Проверка остатков", "parentKey": "checkout", "c4Type": "Component", "kind": "Module" },
+    { "key": "reserve", "name": "Резервирование", "parentKey": "checkout", "c4Type": "Component", "kind": "Module" }
+  ],
+  "diagrams": [
+    { "key": "context", "name": "Магазин", "scopeKey": "store", "viewKind": "SystemContext" },
+    { "key": "containers", "name": "Контейнеры магазина", "scopeKey": "store", "viewKind": "Containers" },
+    { "key": "components", "name": "Компоненты Orders API", "scopeKey": "orders-api", "viewKind": "Components" },
+    { "key": "checkout-detail", "name": "Оформление заказа", "scopeKey": "checkout", "viewKind": "ComponentDetail" }
+  ],
+  "placements": [
+    { "diagram": "context", "component": "customer", "x": 48, "y": 80 },
+    { "diagram": "context", "component": "store", "x": 448, "y": 80 },
+    { "diagram": "context", "component": "payments", "x": 848, "y": 80 },
+    { "diagram": "containers", "component": "web", "x": 48, "y": 80 },
+    { "diagram": "containers", "component": "orders-api", "x": 448, "y": 80 },
+    { "diagram": "containers", "component": "payments", "x": 848, "y": 80 },
+    { "diagram": "containers", "component": "orders-db", "x": 848, "y": 300 },
+    { "diagram": "components", "component": "checkout", "x": 48, "y": 80 },
+    { "diagram": "components", "component": "order-repository", "x": 448, "y": 80 },
+    { "diagram": "checkout-detail", "component": "stock-check", "x": 48, "y": 80 },
+    { "diagram": "checkout-detail", "component": "reserve", "x": 448, "y": 80 }
+  ],
+  "relationships": [
+    { "key": "purchase", "source": "customer", "target": "store", "name": "Оформляет заказ", "diagrams": ["context"] },
+    { "key": "payment", "source": "store", "target": "payments", "name": "Запрашивает оплату", "protocol": "Http", "diagrams": ["context"] },
+    { "key": "checkout-request", "source": "web", "target": "orders-api", "name": "Передаёт заказ", "protocol": "Http", "diagrams": ["containers"] },
+    { "key": "charge", "source": "orders-api", "target": "payments", "name": "Создаёт платёж", "protocol": "Http", "diagrams": ["containers"] },
+    { "key": "record", "source": "orders-api", "target": "orders-db", "name": "Записывает заказ", "diagrams": ["containers"] },
+    { "key": "save", "source": "checkout", "target": "order-repository", "name": "Сохраняет заказ", "diagrams": ["components"] },
+    { "key": "reserve-step", "source": "stock-check", "target": "reserve", "name": "Передаёт подтверждённые остатки", "diagrams": ["checkout-detail"] }
+  ]
+}

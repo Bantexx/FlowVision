@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../FlowVision.Infrastructure/FlowVision.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/FlowVision.Actuality/FlowVision.Actuality.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+  </ItemGroup>
+</Project>
