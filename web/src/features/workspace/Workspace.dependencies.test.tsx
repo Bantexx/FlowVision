@@ -46,6 +46,7 @@ it('opens the consumer on a chosen map within the published version', async () =
   }
 
   render(<Editor />)
+  fireEvent.click(screen.getByRole('button', { name: /Дерево/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }))
   const inspector = within(screen.getByRole('complementary', { name: 'Инспектор' }))
   fireEvent.click(inspector.getByRole('button', { name: 'Зависимости проекта' }))

@@ -41,25 +41,16 @@ export function ActualityInspector({ project, componentId, revision, contextQuer
 function ActualityContent({ url, path, readonly, inProposal, busy, write, refresh }: {
   url: string; path: string; readonly: boolean; inProposal: boolean; busy: boolean; write: Write; refresh: () => void
 }) {
-  const [data, setData] = useState<Actuality | null>()
+  const data = useActuality(url)
   const [text, setText] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    void api<Actuality>(url, 'GET', undefined, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setData(result) })
-      .catch(() => { if (!controller.signal.aborted) setData(null) })
-    return () => controller.abort()
-  }, [url])
   const check = data?.lastCheck
   const binding = data?.binding
-  const codeUrl = binding && 'https://github.com/' + binding.repository.split('/').map(encodeURIComponent).join('/')
-    + '/blob/' + encodeURIComponent(binding.branch) + '/' + binding.path.split('/').map(encodeURIComponent).join('/')
 
   return <div className="tag-fields">
     {data === undefined ? <Text size="xs" role="status">Загрузка…</Text> : data === null
       ? <Text size="xs" role="alert">Не удалось загрузить журнал</Text> : <>
         {binding
-          ? <a className="implementation-link" href={codeUrl ?? ''} target="_blank" rel="noreferrer">
+          ? <a className="implementation-link" href={codeLink(binding)} target="_blank" rel="noreferrer">
               {binding.repository} · {binding.branch} · {binding.path}
             </a>
           : <Text size="xs">Привязка к коду не задана</Text>}
@@ -89,6 +80,21 @@ function ActualityContent({ url, path, readonly, inProposal, busy, write, refres
     {data === null && <Button type="button" size="compact-xs" variant="subtle" onClick={refresh}>Повторить</Button>}
   </div>
 }
+
+export function useActuality(url: string, revision?: number) {
+  const [data, setData] = useState<Actuality | null>()
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<Actuality>(url, 'GET', undefined, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setData(result) })
+      .catch(() => { if (!controller.signal.aborted) setData(null) })
+    return () => controller.abort()
+  }, [url, revision])
+  return data
+}
+
+export const codeLink = (binding: Binding) => 'https://github.com/' + binding.repository.split('/').map(encodeURIComponent).join('/')
+  + '/blob/' + encodeURIComponent(binding.branch) + '/' + binding.path.split('/').map(encodeURIComponent).join('/')
 
 function BindingForm({ binding, busy, save, remove }: {
   binding: Binding | null

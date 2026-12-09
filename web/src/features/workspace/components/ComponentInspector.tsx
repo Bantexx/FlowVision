@@ -15,8 +15,6 @@ type Props = {
   placement?: Placement
   diagram?: string
   hasDetail: boolean
-  expanded: boolean
-  onToggleExpanded: () => void
   onSelect: (id: string) => void
   write: Write
   openDetail?: () => void
@@ -25,10 +23,11 @@ type Props = {
   onDelete?: () => void
   position: (point: Point) => Promise<boolean>
   projectDetails?: ReactNode
+  compactSummary?: ReactNode
 }
 
 export function ComponentInspector({ component, components, blocks, disabled, readonly, placement, diagram,
-  hasDetail, expanded, onToggleExpanded, onSelect, write, openDetail, openContext, canShow = true, onDelete, position, projectDetails }: Props) {
+  hasDetail, onSelect, write, openDetail, openContext, canShow = true, onDelete, position, projectDetails, compactSummary }: Props) {
   const [draft, setDraft] = useState({
     name: component.name,
     description: component.description,
@@ -65,8 +64,36 @@ export function ComponentInspector({ component, components, blocks, disabled, re
     return true
   })
 
+  const editForm = <form className="inspector-form" onSubmit={async event => {
+    event.preventDefault()
+    const diagramId = draft.blockId && draft.blockId !== component.blockId ? diagram : undefined
+    await write(path, 'PUT', { ...draft, diagramId })
+  }}>
+    <TextInput label="Имя компонента" value={draft.name} required maxLength={120}
+      onChange={event => setDraft({ ...draft, name: event.currentTarget.value })} />
+    <Textarea label="Описание" autosize minRows={2} maxRows={5} value={draft.description}
+      onChange={event => setDraft({ ...draft, description: event.currentTarget.value })} />
+    <div className="field-grid">
+      <Select label={component.c4Type ? 'Роль' : 'Тип'} allowDeselect={false} value={draft.kind}
+        leftSection={<Icon name={kindMeta(draft.kind).icon} size={14} />}
+        data={componentKinds.map(item => ({ value: item.value, label: item.label }))}
+        onChange={value => value && setDraft({ ...draft, kind: value as Component['kind'] })} />
+      <Select label="Статус" allowDeselect={false} value={draft.status} leftSection={<Icon name="check" size={14} />}
+        data={componentStatuses.map(item => ({ value: item.value, label: item.label }))}
+        onChange={value => value && setDraft({ ...draft, status: value as Component['status'] })} />
+    </div>
+    {!component.c4Type && <><Select label="Логический блок" placeholder="Без блока" clearable leftSection={<Icon name="grid" size={14} />}
+      value={draft.blockId} onChange={blockId => setDraft({ ...draft, blockId })}
+      data={blocks.map(item => ({ value: item.id, label: item.name }))} />
+    <Select label="Родительский компонент" placeholder="Корень проекта" clearable searchable
+      leftSection={<Icon name="branch" size={14} />}
+      value={draft.parentId} onChange={parentId => setDraft({ ...draft, parentId })}
+      data={components.filter(item => item.id !== component.id).map(item => ({ value: item.id, label: item.name }))} /></>}
+    <Button disabled={disabled} type="submit" leftSection={<Icon name="check" size={15} />}>Сохранить компонент</Button>
+  </form>
+
   return <div className="inspector-body">
-    <header className="inspector-head">
+    {compactSummary ?? <header className="inspector-head">
       <Title order={2} className="sr-only">{component.name}</Title>
       <div className="chip-row">
         {component.c4Type && <span className="chip is-plain">{c4TypeLabel[component.c4Type]}</span>}
@@ -78,40 +105,39 @@ export function ComponentInspector({ component, components, blocks, disabled, re
         {children.length > 0 && <span className="chip is-plain"><Icon name="layers" size={11} />{children.length} внутри</span>}
         {trail.length > 0 && <span className="chip is-plain">{trail.join(' / ')}</span>}
       </div>
-    </header>
+    </header>}
 
     {!component.c4Type && projectDetails}
 
-    {readonly ? <div className="readonly-block">
+    {component.c4Type !== 'Person' && <section className="inspector-block">
+      <div className="block-head">
+        <h3><Icon name="layers" size={14} /> Состав · {children.length}</h3>
+      </div>
+      {children.length
+        ? <div className="child-list">{children.map(child => {
+          const nested = components.filter(item => item.parentId === child.id).length
+          const childKind = kindMeta(child.kind)
+          const childStatus = statusMeta(child.status).label
+          return <button key={child.id} type="button" className="child-row" data-status={child.status} onClick={() => onSelect(child.id)}>
+            <span className="child-glyph" style={{ color: childKind.color }}><Icon name={childKind.icon} size={13} /></span>
+            <span className="child-name" title={child.name}>{child.name}</span>
+            {nested > 0 && <span className="child-count" title={nested + ' внутри'}>{nested}</span>}
+            <i className="fv-status-dot" title={childStatus} role="img" aria-label={childStatus} />
+          </button>
+        })}</div>
+        : <p className="muted small">Внутренних компонентов нет — добавьте дочерний компонент, чтобы раскрыть состав.</p>}
+      {openDetail && <Button variant="default" disabled={disabled} leftSection={<Icon name="arrow-up-right" size={15} />}
+        onClick={openDetail}>{hasDetail || component.c4Type ? 'Открыть состав' : 'Создать карту состава'}</Button>}
+      {openContext && <Button variant="subtle" disabled={disabled} onClick={openContext}>Контекст системы</Button>}
+    </section>}
+
+    {readonly ? !compactSummary && <div className="readonly-block">
       <Text size="sm" className="muted">{component.description || 'Описание не задано.'}</Text>
     </div> : <>
-      <form className="inspector-form" onSubmit={async event => {
-        event.preventDefault()
-        const diagramId = draft.blockId && draft.blockId !== component.blockId ? diagram : undefined
-        await write(path, 'PUT', { ...draft, diagramId })
-      }}>
-        <TextInput label="Имя компонента" value={draft.name} required maxLength={120}
-          onChange={event => setDraft({ ...draft, name: event.currentTarget.value })} />
-        <Textarea label="Описание" autosize minRows={2} maxRows={5} value={draft.description}
-          onChange={event => setDraft({ ...draft, description: event.currentTarget.value })} />
-        <div className="field-grid">
-          <Select label={component.c4Type ? 'Роль' : 'Тип'} allowDeselect={false} value={draft.kind}
-            leftSection={<Icon name={kindMeta(draft.kind).icon} size={14} />}
-            data={componentKinds.map(item => ({ value: item.value, label: item.label }))}
-            onChange={value => value && setDraft({ ...draft, kind: value as Component['kind'] })} />
-          <Select label="Статус" allowDeselect={false} value={draft.status} leftSection={<Icon name="check" size={14} />}
-            data={componentStatuses.map(item => ({ value: item.value, label: item.label }))}
-            onChange={value => value && setDraft({ ...draft, status: value as Component['status'] })} />
-        </div>
-        {!component.c4Type && <><Select label="Логический блок" placeholder="Без блока" clearable leftSection={<Icon name="grid" size={14} />}
-          value={draft.blockId} onChange={blockId => setDraft({ ...draft, blockId })}
-          data={blocks.map(item => ({ value: item.id, label: item.name }))} />
-        <Select label="Родительский компонент" placeholder="Корень проекта" clearable searchable
-          leftSection={<Icon name="branch" size={14} />}
-          value={draft.parentId} onChange={parentId => setDraft({ ...draft, parentId })}
-          data={components.filter(item => item.id !== component.id).map(item => ({ value: item.id, label: item.name }))} /></>}
-        <Button disabled={disabled} type="submit" leftSection={<Icon name="check" size={15} />}>Сохранить компонент</Button>
-      </form>
+      {compactSummary ? <details className="inspector-disclosure">
+        <summary>Редактировать объект</summary>
+        {editForm}
+      </details> : editForm}
 
       {parents.length > 0 && <details className="inspector-disclosure">
         <summary>Переместить в…</summary>
@@ -146,32 +172,6 @@ export function ComponentInspector({ component, components, blocks, disabled, re
         </form>
       </details>}
     </>}
-
-    {component.c4Type !== 'Person' && <section className="inspector-block">
-      <div className="block-head">
-        <h3><Icon name="layers" size={14} /> Состав · {children.length}</h3>
-        {!component.c4Type && placement && children.length > 0 && <button type="button" className={'chip-button' + (expanded ? ' is-active' : '')}
-          aria-pressed={expanded} onClick={onToggleExpanded}>
-          <Icon name={expanded ? 'chevron-down' : 'eye'} size={13} />
-          {expanded ? 'Скрыть на карте' : 'Показать на карте'}
-        </button>}
-      </div>
-      {children.length
-        ? <div className="child-list">{children.map(child => {
-          const nested = components.filter(item => item.parentId === child.id).length
-          const childKind = kindMeta(child.kind)
-          return <button key={child.id} type="button" className="child-row" onClick={() => onSelect(child.id)}>
-            <span className="child-glyph" style={{ color: childKind.color }}><Icon name={childKind.icon} size={13} /></span>
-            <span className="child-name">{child.name}</span>
-            {nested > 0 && <span className="child-count">{nested} внутри</span>}
-            <span className="status-badge" data-status={child.status}>{statusMeta(child.status).label}</span>
-          </button>
-        })}</div>
-        : <p className="muted small">Внутренних компонентов нет — добавьте дочерний компонент, чтобы раскрыть состав.</p>}
-      {openDetail && <Button variant="light" disabled={disabled} leftSection={<Icon name="arrow-up-right" size={15} />}
-        onClick={openDetail}>{hasDetail || component.c4Type ? 'Открыть состав' : 'Создать карту состава'}</Button>}
-      {openContext && <Button variant="subtle" disabled={disabled} onClick={openContext}>Контекст системы</Button>}
-    </section>}
     {component.c4Type && projectDetails}
 
     {!readonly && <section className="inspector-danger">

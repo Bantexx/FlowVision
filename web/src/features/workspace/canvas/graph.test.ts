@@ -148,7 +148,7 @@ describe('toGraph', () => {
     expect(zone?.type).toBe('block')
     expect(zone?.data).toMatchObject({ count: 1 })
     expect(zone?.position).toEqual({ x: 82, y: 66 })
-    expect(zone?.style?.width).toBe(252 + 36)
+    expect(zone?.style?.width).toBe(236 + 36)
   })
 
   it('keeps the block fixed while a member moves and after its new position is loaded', () => {

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Viewport } from '@xyflow/react'
-import { Alert, Button, Checkbox, NativeSelect, Text } from '@mantine/core'
+import { Alert, Button, Checkbox, Menu, Modal, NativeSelect, Text, TextInput } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { href, projectContext, type Route } from '../../app/routing'
 import { api, ApiError } from '../../shared/api/client'
@@ -9,8 +9,9 @@ import { BrandMark, BrandWord } from '../../shared/ui/Brand'
 import { ConfirmDialog, type ConfirmRequest } from '../../shared/ui/ConfirmDialog'
 import { ThemeToggle } from '../../shared/ui/ThemeToggle'
 import { c4TypeLabel, c4ViewLabel, componentPath } from '../../shared/ui/c4Meta'
+import { componentStatuses } from '../../shared/ui/componentMeta'
 import { Icon } from '../../shared/ui/icons'
-import { MapCanvas } from './canvas/MapCanvas'
+import { MapCanvas, type CanvasControls } from './canvas/MapCanvas'
 import type { ProtocolFilter } from './canvas/graph'
 import { noSliceValue } from './canvas/slice'
 import { DiagramBreadcrumb } from './components/DiagramBreadcrumb'
@@ -54,7 +55,7 @@ export default function Workspace({ route, navigate }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const data = loaded?.key === key ? loaded : undefined
   const readonly = Boolean(version || (proposal && data?.proposal?.status !== 'Open'))
-  const mapState = useRef(new Map<string, { viewport?: Viewport; selected?: string | null }>())
+  const mapState = useRef(new Map<string, { viewport?: Viewport; manualViewport?: boolean; selected?: string | null }>())
   const inspectorTrigger = useRef<HTMLElement | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [canvasFocus, setCanvasFocus] = useState<{ key: string; componentId?: string; revealInspector?: boolean }>()
@@ -76,12 +77,15 @@ export default function Workspace({ route, navigate }: Props) {
   const [technologyCatalogOpen, setTechnologyCatalogOpen] = useState(false)
   const [proposalsOpen, setProposalsOpen] = useState(false)
   const [focusedRelationshipId, setFocusedRelationshipId] = useState<string>()
-  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia('(max-width: 1180px)').matches)
-  const [inspectorOpen, setInspectorOpen] = useState(() => !window.matchMedia('(max-width: 1180px)').matches)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const canvasInstance = useRef<CanvasControls>(null)
+  const [zoom, setZoom] = useState(1)
   const inFlight = useRef(false)
   const currentKey = useRef(key)
   currentKey.current = key
-  const wasCompact = useRef(compact)
 
   useEffect(() => { setExpanded(readExpanded(expandedKey)) }, [expandedKey])
   useEffect(() => {
@@ -90,12 +94,34 @@ export default function Workspace({ route, navigate }: Props) {
     setSliceSelection({ key: sliceKey, groupId })
   }, [sliceKey])
 
+  const closeInspector = useCallback(() => {
+    setInspectorOpen(false)
+    requestAnimationFrame(() => {
+      const trigger = inspectorTrigger.current
+      if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
+      else document.querySelector<HTMLElement>('.workbar [aria-label="Показать детали"]')?.focus()
+    })
+  }, [])
+
   useEffect(() => {
-    if (wasCompact.current === compact) return
-    wasCompact.current = compact
-    setSidebarOpen(!compact)
-    setInspectorOpen(!compact)
-  }, [compact])
+    function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.target instanceof HTMLElement && event.target.closest('[role="dialog"], [role="menu"]')) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
+        event.preventDefault()
+        if (compact && !sidebarOpen) setInspectorOpen(false)
+        setSidebarOpen(!sidebarOpen)
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearch('')
+        setSearchOpen(true)
+      } else if (event.key === 'Escape' && !(event.target instanceof HTMLSelectElement)) {
+        if (inspectorOpen) closeInspector()
+        else if (sidebarOpen) setSidebarOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [compact, sidebarOpen, inspectorOpen, closeInspector])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const [versions, relationships, proposals] = await Promise.all([
@@ -351,7 +377,7 @@ export default function Workspace({ route, navigate }: Props) {
   const tagGroups = data?.tree.tagGroups
   const technologies = data?.tree.technologies
   const technologyNames = useMemo(() => {
-    if (!view?.diagram.showTechnologies || !data?.tree.isC4) return undefined
+    if (!data || (view?.diagram.viewKind && !view.diagram.showTechnologies)) return undefined
     const names = new Map(technologies?.map(item => [item.id, item.name]))
     const labels = new Map<string, string[]>()
     for (const item of data.tree.componentTechnologies ?? []) {
@@ -361,10 +387,19 @@ export default function Workspace({ route, navigate }: Props) {
     return labels
   }, [data, technologies, view?.diagram.showTechnologies])
   const currentSlice = sliceSelection?.key === sliceKey ? sliceSelection.groupId : ''
+  const statusSlice = currentSlice === 'status:'
   const sliceGroup = tagGroups?.find(group => group.id === currentSlice)
   const sliceTechnology = technologies?.find(technology => 'tech:' + technology.id === currentSlice)
   const slice = useMemo(() => {
     if (!data) return undefined
+    if (statusSlice) {
+      const values = componentStatuses.map(status => ({
+        id: status.value, name: status.short, color: 'var(--fv-status-' + status.value.toLowerCase() + ')',
+      }))
+      const byStatus = new Map(values.map(value => [value.id, value]))
+      return { values, components: new Map(data.tree.components.map(item => [item.id, byStatus.get(item.status)!])),
+        relationships: new Map() }
+    }
     if (sliceTechnology) {
       const value = { id: sliceTechnology.id, name: sliceTechnology.name, color: '#307aad' }
       return {
@@ -385,7 +420,7 @@ export default function Workspace({ route, navigate }: Props) {
       }))
     }
     return { values, components: assigned(data.tree.componentTags), relationships: assigned(data.tree.relationshipTags) }
-  }, [data, sliceGroup, sliceTechnology])
+  }, [data, sliceGroup, sliceTechnology, statusSlice])
   const protocolCounts = view
     ? {
       All: view.relationships.length,
@@ -418,10 +453,25 @@ export default function Workspace({ route, navigate }: Props) {
   }, [data, view, focusRequest, expandedKey, compact, select])
   const blocks = data?.tree.blocks ?? noBlocks
   const heading = (view?.diagram.viewKind ? view.diagram.name : scope?.name ?? view?.diagram.name) ?? 'Карты проекта'
-  const stageStyle = {
-    '--sidebar-width': sidebarOpen ? '280px' : '0px',
-    '--inspector-width': inspectorOpen ? '316px' : '0px',
-  } as CSSProperties
+  function setSlice(groupId: string) {
+    setSliceSelection({ key: sliceKey, groupId })
+    try { localStorage.setItem(sliceKey, groupId) } catch { /* storage can be unavailable */ }
+  }
+  const sliceModes = [
+    { name: 'Теги', active: Boolean(sliceGroup), options: (tagGroups ?? []).map(item => ({ id: item.id, name: item.name })) },
+    { name: 'Технологии', active: Boolean(sliceTechnology), options: (technologies ?? []).map(item => ({ id: 'tech:' + item.id, name: item.name })) },
+    { name: 'Статус', active: statusSlice, options: [{ id: 'status:', name: 'Все статусы' }],
+      count: new Set(view?.components.map(item => item.status)).size },
+  ]
+  function selectRelationship(id: string) {
+    setSelected(null)
+    setCreating(null)
+    setFocusedRelationshipId(id)
+    setTab('relationships')
+    setInspectorOpen(true)
+    if (compact) setSidebarOpen(false)
+  }
+  const zoomDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160
   const versionName = proposal ? data?.proposal?.name ?? 'Предложение'
     : version ? data?.versions.find(item => item.id === version)?.name ?? 'Версия' : 'Черновик'
 
@@ -464,15 +514,10 @@ export default function Workspace({ route, navigate }: Props) {
           ? <Button size="compact-sm" variant="default" onClick={() => jump({ project, diagram: proposal ? undefined : diagram, version: null })}>
               Открыть черновик
             </Button>
-          : <Button size="compact-sm" disabled={!data || busy} leftSection={<Icon name="publish" size={15} />}
+          : <Button size="compact-sm" variant="filled" className="publish-button" disabled={!data || busy} leftSection={<Icon name="publish" size={15} />}
             onClick={() => begin('publish')}>Опубликовать</Button>}
         <ThemeToggle />
         <span className="topbar-divider" aria-hidden="true" />
-        <button type="button" className={'icon-button' + (!sidebarOpen ? ' is-active' : '')}
-          aria-label={sidebarOpen ? 'Скрыть панель компонентов' : 'Открыть панель компонентов'}
-          aria-pressed={sidebarOpen} onClick={() => { if (compact && !sidebarOpen) setInspectorOpen(false); setSidebarOpen(!sidebarOpen) }}>
-          <Icon name="panel-left" size={17} />
-        </button>
         <button type="button" className={'icon-button' + (!inspectorOpen ? ' is-active' : '')}
           aria-label={inspectorOpen ? 'Скрыть детали' : 'Показать детали'}
           aria-pressed={inspectorOpen} onClick={() => { if (compact && !inspectorOpen) setSidebarOpen(false); setInspectorOpen(!inspectorOpen) }}>
@@ -491,8 +536,7 @@ export default function Workspace({ route, navigate }: Props) {
       }}>Обновить данные</Button>
     </Alert>}
 
-    <div className={'stage' + (sidebarOpen ? '' : ' is-sidebar-closed') + (inspectorOpen ? '' : ' is-inspector-closed')}
-      style={compact ? undefined : stageStyle}>
+    <div className={'stage' + (sidebarOpen ? '' : ' is-sidebar-closed') + (inspectorOpen ? '' : ' is-inspector-closed')}>
       {data
         ? <ModelSidebar tree={data.tree} blocks={blocks} readonly={readonly} busy={busy} selected={selected}
           currentDiagram={diagram} onSelect={select} onOpenMap={id => openMap(id)}
@@ -504,60 +548,46 @@ export default function Workspace({ route, navigate }: Props) {
         : <div className="panel sidebar is-loading"><span className="skeleton-line" /><span className="skeleton-line" /></div>}
 
       <section className="canvas-panel" aria-label="Холст диаграммы">
-        {data && <div className="canvas-strip">
-          <span className="canvas-strip-title">
-            <Icon name="map" size={14} />{scope ? 'Состав · ' + scope.name : 'Карта проекта'}
-          </span>
-          <span className="canvas-strip-meta">
-            {view?.diagram.viewKind && scope && !readonly && <button type="button" className="chip-button named-view-button"
-              disabled={busy} onClick={() => begin('namedMap')}>Добавить вид</button>}
-            {view && <>{view.placements.length} на карте · {visibleRelationships} связей</>}
+        <div className="canvas-dock">
+          <button type="button" className="dock-button" aria-expanded={sidebarOpen}
+            onClick={() => { if (compact && !sidebarOpen) setInspectorOpen(false); setSidebarOpen(!sidebarOpen) }}>
+            <Icon name="panel-left" size={15} /> Дерево <kbd>⌘B</kbd>
+          </button>
+          {data && <Menu position="bottom-start" shadow="md">
+            <Menu.Target><button type="button" className="dock-button" aria-label="Действия карты">
+              <Icon name="chevron-down" size={15} />
+            </button></Menu.Target>
+            <Menu.Dropdown>
+              {view?.diagram.viewKind && scope && !readonly && <Menu.Item disabled={busy} onClick={() => begin('namedMap')}>Добавить вид</Menu.Item>}
+              {!readonly && <Menu.Item disabled={busy} onClick={() => setTagCatalogOpen(true)}>Теги проекта</Menu.Item>}
+              {(!readonly || Boolean(technologies?.length)) && <Menu.Item disabled={busy}
+                onClick={() => setTechnologyCatalogOpen(true)}>Технологии проекта</Menu.Item>}
+              <Menu.Item disabled={busy} onClick={() => setProposalsOpen(true)}>Предложения изменений</Menu.Item>
+              {!readonly && !proposal && !data.tree.isC4 && <Menu.Item component="a" href={'/api/projects' + base + '/c4-migration'}
+                target="_blank" rel="noreferrer">Отчёт перехода на C4</Menu.Item>}
+              {view && !readonly && <Menu.Item color="red" disabled={busy} onClick={askDeleteMap}>Удалить карту</Menu.Item>}
+            </Menu.Dropdown>
+          </Menu>}
             {view && callMap && <span className="protocol-filter" role="group" aria-label="Фильтр связей по протоколу">
               {([['All', 'Все'], ['Http', 'HTTP'], ['Grpc', 'gRPC']] as const).map(([value, label]) =>
-                <button key={value} type="button" className={'filter-chip' + (protocolFilter === value ? ' is-active' : '')}
+                 <button key={value} type="button" className="footer-button"
                   aria-pressed={protocolFilter === value} onClick={() => setProtocolFilter(value)}>
-                  {label}<b>{protocolCounts?.[value] ?? 0}</b>
+                   <span>{label}</span><small>{protocolCounts?.[value] ?? 0}</small>
                 </button>)}
             </span>}
-            {view && !readonly && <button type="button" className="chip-button is-danger" disabled={busy} onClick={askDeleteMap}>
-              <Icon name="trash" size={13} /> Удалить карту
-            </button>}
-          </span>
-        </div>}
-        {data && <div className="slice-bar">
-          {view && Boolean(tagGroups?.length || technologies?.length) && <div className="slice-control">
-            <label htmlFor="map-highlighting">Подсветка карты</label>
-            <NativeSelect id="map-highlighting" size="xs"
-              value={slice ? currentSlice : ''}
-              data={[{ value: '', label: 'Без подсветки' },
-                ...(tagGroups ?? []).map(group => ({ value: group.id, label: group.name })),
-                ...(technologies ?? []).map(item => ({ value: 'tech:' + item.id, label: 'Технология · ' + item.name }))]}
-              onChange={event => {
-                const groupId = event.currentTarget.value
-                setSliceSelection({ key: sliceKey, groupId })
-                try { localStorage.setItem(sliceKey, groupId) } catch { /* storage can be unavailable */ }
-              }} />
-          </div>}
-          {slice && <ul className="slice-legend" aria-label="Легенда среза">
-            {[...slice.values, noSliceValue].map(value => <li key={'id' in value ? String(value.id) : ''}>
-              <SliceSwatch value={value} />{value.name}
-            </li>)}
-          </ul>}
-          {!readonly && !proposal && !data.tree.isC4 && <Button component="a" size="compact-xs" variant="subtle"
-            href={'/api/projects' + base + '/c4-migration'} target="_blank" rel="noreferrer">Отчёт перехода на C4</Button>}
-          {!readonly && <Button type="button" size="compact-xs" variant="subtle" disabled={busy}
-            onClick={() => setTagCatalogOpen(true)}>Теги проекта</Button>}
-          {(!readonly || Boolean(technologies?.length)) && <Button type="button" size="compact-xs" variant="subtle" disabled={busy}
-            onClick={() => setTechnologyCatalogOpen(true)}>Технологии проекта</Button>}
-          <Button type="button" size="compact-xs" variant="subtle" disabled={busy}
-            onClick={() => setProposalsOpen(true)}>Предложения изменений</Button>
-        </div>}
+        </div>
         {loading && !data ? <div className="empty"><span className="loader-orbit" aria-label="Загрузка карты" /></div>
           : view ? <MapCanvas key={key} view={view} components={data.tree.components} blocks={blocks} diagrams={data.tree.diagrams}
             selected={selected} activeStep={activeStep} readonly={readonly} busy={busy} expanded={expanded} focusRequest={focusRequest}
+            inspectorOpen={inspectorOpen}
             protocolFilter={protocolFilter} slice={slice} showStatuses={!view.diagram.viewKind || display.statuses}
-            technologyNames={technologyNames} initialViewport={mapState.current.get(key)?.viewport}
-            onViewport={viewport => mapState.current.set(key, { ...mapState.current.get(key), viewport })}
+            technologyNames={technologyNames} onReady={instance => { canvasInstance.current = instance; setZoom(instance.getZoom()) }}
+            initialViewport={mapState.current.get(key)?.viewport}
+            initialViewportManual={mapState.current.get(key)?.manualViewport}
+            onViewport={(viewport, manualViewport) => {
+              mapState.current.set(key, { ...mapState.current.get(key), viewport, manualViewport })
+              setZoom(viewport.zoom)
+            }}
             toggleExpanded={toggleExpanded} collapseAll={collapseAll} select={select}
             createEdge={async (sourceId, targetId, name, protocol) =>
               Boolean(await write(diagramPath + '/relationships', 'POST', { sourceId, targetId, name, protocol }))}
@@ -565,14 +595,7 @@ export default function Workspace({ route, navigate }: Props) {
             resizeBlock={async (id, size) => Boolean(await write(diagramPath + '/blocks/' + id + '/size', 'PUT', size))}
             styleEdge={async (id, style) => Boolean(await write(diagramPath + '/relationships/' + id + '/style', 'PUT', style))}
             selectedEdge={focusedRelationshipId}
-            selectEdge={id => {
-              setSelected(null)
-              setCreating(null)
-              setFocusedRelationshipId(id)
-              setTab('relationships')
-              setInspectorOpen(true)
-              if (compact) setSidebarOpen(false)
-            }}
+            selectEdge={selectRelationship}
             moveBlock={async (id, point, delta) => Boolean(await write(diagramPath + '/blocks/' + id + '/position', 'PUT',
               { ...point, deltaX: delta.x, deltaY: delta.y }))} />
           : <div className="empty">
@@ -603,17 +626,56 @@ export default function Workspace({ route, navigate }: Props) {
         </fieldset> : undefined}
         write={write} position={position} openMap={openMap} openDependencyMap={(map, id) => focusMap(map, id, true)}
         focusedRelationship={data?.relationships.find(item => item.id === focusedRelationshipId)}
+        selectRelationship={selectRelationship}
         clearFocusedRelationship={() => setFocusedRelationshipId(undefined)}
-        expanded={Boolean(selected && expanded.has(selected))} toggleExpanded={toggleExpanded}
-        select={select} setActiveStep={setActiveStep} onClose={() => {
-          setInspectorOpen(false)
-          requestAnimationFrame(() => {
-            const trigger = inspectorTrigger.current
-            if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
-            else document.querySelector<HTMLElement>('.workbar [aria-label="Показать детали"]')?.focus()
-          })
-        }} />
+        select={select} setActiveStep={setActiveStep} onClose={closeInspector} />
     </div>
+    <footer className="workspace-footer" aria-label="Состояние карты">
+      <span className="map-counts">{view?.placements.length ?? 0} объектов · {visibleRelationships ?? 0} связей · {data?.tree.diagrams.length ?? 0} карт</span>
+      <div className="footer-slices" role="group" aria-label="Срезы карты">
+        {sliceModes.map(mode => <Menu key={mode.name} position="top-start" shadow="md">
+          <Menu.Target><button type="button" className="footer-button" aria-pressed={mode.active} disabled={!view || !mode.options.length}>
+            <span>{mode.name}</span> <small>{mode.count ?? mode.options.length}</small>
+          </button></Menu.Target>
+          <Menu.Dropdown>
+            {mode.options.map(option => <Menu.Item key={option.id}
+              leftSection={option.id === currentSlice ? <Icon name="check" size={12} /> : undefined}
+              onClick={() => setSlice(option.id === currentSlice ? '' : option.id)}>{option.name}</Menu.Item>)}
+            {slice && <Menu.Item onClick={() => setSlice('')}>Без подсветки</Menu.Item>}
+            {mode.active && slice && <ul className="slice-legend" aria-label="Легенда среза">
+              {[...slice.values, ...(statusSlice ? [] : [noSliceValue])].map(value => <li key={value.name}>
+                <SliceSwatch value={value} />{value.name}
+              </li>)}
+            </ul>}
+          </Menu.Dropdown>
+        </Menu>)}
+      </div>
+      <div className="footer-tools">
+        <button className="footer-button" type="button" aria-label="Отдалить" disabled={!view}
+          onClick={() => void canvasInstance.current?.zoomOut({ duration: zoomDuration })}>−</button>
+        <span>{view ? Math.round(zoom * 100) + '%' : '—'}</span>
+        <button className="footer-button" type="button" aria-label="Приблизить" disabled={!view}
+          onClick={() => void canvasInstance.current?.zoomIn({ duration: zoomDuration })}>+</button>
+        <button className="footer-button" type="button" disabled={!view}
+          onClick={() => void canvasInstance.current?.fitView({ duration: zoomDuration })}>
+          <Icon name="fit" size={14} /> Вписать
+        </button>
+        <button className="footer-button" type="button" aria-label="Поиск по карте (⌘K)"
+          onClick={() => { setSearch(''); setSearchOpen(true) }}><Icon name="search" size={14} /> ⌘K</button>
+      </div>
+    </footer>
+    {searchOpen && <Modal opened onClose={() => setSearchOpen(false)} title="Поиск по карте"
+      closeButtonProps={{ 'aria-label': 'Закрыть поиск' }}>
+      <TextInput data-autofocus aria-label="Имя объекта" value={search} onChange={event => setSearch(event.currentTarget.value)} />
+      <div className="map-search-results">
+        {(view?.components ?? []).filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase())).map(item =>
+          <button className="dock-button" type="button" key={item.id} onClick={() => {
+            setSearchOpen(false)
+            select(item.id)
+            void canvasInstance.current?.fitView({ nodes: [{ id: item.id }], maxZoom: 1, duration: zoomDuration })
+          }}>{item.name}</button>)}
+      </div>
+    </Modal>}
     {tagCatalogOpen && data && !readonly && <TagCatalog tree={data.tree} busy={busy}
       close={() => setTagCatalogOpen(false)} write={write} />}
     {technologyCatalogOpen && data && <TechnologyCatalog tree={data.tree} contextQuery={query} readonly={readonly} busy={busy}

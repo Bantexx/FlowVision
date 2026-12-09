@@ -17,6 +17,8 @@ export function DiagramBreadcrumb({ tree, view, projectName, onFocus }: {
     if (!component) break
     chain.unshift(component)
   }
+  // Проект и система часто называются одинаково — не повторяем.
+  if (chain[0]?.name.trim().toLowerCase() === projectName.trim().toLowerCase()) chain.shift()
   const level = view.diagram.scopeId ? chain.length + 1 : 1
   const placed = new Set(view.placements.map(item => item.componentId))
 
@@ -48,8 +50,8 @@ export function DiagramBreadcrumb({ tree, view, projectName, onFocus }: {
       </Fragment>
     })}
     {view.diagram.viewKind && upper && upper.id !== view.diagram.id && <>
-      <span className="crumb-sep" aria-hidden="true">·</span>
-      <button type="button" className="crumb is-up" onClick={() => onFocus(upper.id)}>На уровень выше</button>
+      <button type="button" className="crumb" aria-label="На уровень выше" title="На уровень выше"
+        onClick={() => onFocus(upper.id)}>↑</button>
     </>}
     {!view.diagram.viewKind && <span className="crumb-level">Уровень {level}</span>}
   </nav>

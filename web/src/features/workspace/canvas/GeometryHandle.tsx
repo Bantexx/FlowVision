@@ -1,9 +1,11 @@
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode, type Ref } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import type { Point } from '../../../shared/api/types'
 
 type Props = {
   label: string
+  title?: string
+  ref?: Ref<HTMLButtonElement>
   className: string
   value: Point
   preview: (value: Point | null) => void
@@ -20,7 +22,7 @@ const arrows: Record<string, Point> = {
   ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
 }
 
-export function GeometryHandle({ label, className, value, preview, save, reset, activate, disabled, style, children }: Props) {
+export function GeometryHandle({ label, title = label, ref, className, value, preview, save, reset, activate, disabled, style, children }: Props) {
   const { getZoom } = useReactFlow()
   const drag = useRef<{ id: number; clientX: number; clientY: number; value: Point } | null>(null)
 
@@ -40,8 +42,8 @@ export function GeometryHandle({ label, className, value, preview, save, reset, 
     preview(null)
   }
 
-  return <button type="button" className={className + ' geometry-handle nodrag nopan'} style={style}
-    aria-label={label} aria-disabled={disabled} title={label}
+  return <button ref={ref} type="button" className={className + ' geometry-handle nodrag nopan'} style={style}
+    aria-label={label} aria-disabled={disabled} title={title}
     onClick={event => { event.stopPropagation(); activate?.() }}
     onDoubleClick={event => { event.stopPropagation(); if (!disabled) reset?.() }}
     onPointerDown={event => {

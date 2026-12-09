@@ -3,12 +3,13 @@ import { Button, Select } from '@mantine/core'
 import type { Tree } from '../../../shared/api/types'
 import type { Write } from '../types'
 
-export function TagAssignments({ tree, kind, id, readonly, busy, write }: {
+export function TagAssignments({ tree, kind, id, readonly, busy, write, compact }: {
   tree: Tree
   kind: 'components' | 'relationships'
   id: string
   readonly: boolean
   busy: boolean
+  compact?: boolean
   write: Write
 }) {
   const groups = tree.tagGroups ?? []
@@ -29,7 +30,7 @@ export function TagAssignments({ tree, kind, id, readonly, busy, write }: {
     {hasTags && <ul className="assigned-tags" aria-label="Назначенные теги">
       {tags.map(({ group, value }) => value && <li key={group.id} className="chip">
         <span className="slice-swatch" aria-hidden="true" style={{ backgroundColor: value.color }} />
-        <span>{group.name} · {value.name}</span>
+        {compact ? <><span className="tag-group">{group.name}</span><span>{value.name}</span></> : <span>{group.name} · {value.name}</span>}
       </li>)}
     </ul>}
     {!readonly && <Button type="button" size="compact-xs" variant="subtle" aria-expanded={open}

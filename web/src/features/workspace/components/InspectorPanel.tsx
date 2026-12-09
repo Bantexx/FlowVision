@@ -1,6 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Button, Select, Tabs, Text } from '@mantine/core'
+import { Button, Menu, Select, Text } from '@mantine/core'
 import type { Block, Component, Diagram, DiagramView, Placement, Relationship, Tree, Version } from '../../../shared/api/types'
+import { c4TypeLabel } from '../../../shared/ui/c4Meta'
+import { kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
+import { CompactComponentSummary, c4Level } from './CompactComponentSummary'
 import { Icon } from '../../../shared/ui/icons'
 import type { Write } from '../types'
 import { ComponentInspector } from './ComponentInspector'
@@ -10,8 +13,6 @@ import { FlowInspector } from './FlowInspector'
 import { HistoryPanel } from './HistoryPanel'
 import { MapOverview } from './MapOverview'
 import { RelationshipInspector } from './RelationshipInspector'
-import { TagAssignments } from './TagAssignments'
-import { TechnologyAssignments } from './TechnologyAssignments'
 import { RelationshipProfile } from './RelationshipProfile'
 import { ActualityInspector } from './ActualityInspector'
 
@@ -53,9 +54,8 @@ type Props = {
   openMap: (id?: string, version?: string | null) => void
   openDependencyMap: (mapId: string, id: string) => void
   focusedRelationship?: Relationship
+  selectRelationship: (id: string) => void
   clearFocusedRelationship: () => void
-  expanded: boolean
-  toggleExpanded: (id: string) => void
   select: (id: string) => void
   setActiveStep: (step: string | null) => void
   onClose: () => void
@@ -76,11 +76,31 @@ export function InspectorPanel(props: Props) {
       }
     : detail ? () => props.openMap(detail.id) : undefined
 
+  const kind = component && kindMeta(component.kind)
+  const showComponentHeader = component && kind && tab === 'component'
   return <aside className="panel inspector" aria-label="Инспектор">
     <div className="inspector-shell">
       <header className="inspector-bar">
-        <Icon name={block ? 'grid' : component ? 'cube' : 'map'} size={17} />
-        <strong className="inspector-context">{block?.name ?? component?.name ?? view?.diagram.name ?? 'Проект'}</strong>
+        <span className="inspector-glyph" style={{ color: showComponentHeader ? kind.color : undefined }}>
+          <Icon name={block ? 'grid' : kind?.icon ?? 'map'} size={18} />
+        </span>
+        <div className="inspector-heading">
+          <h2 className="inspector-context">{block?.name ?? component?.name ?? view?.diagram.name ?? 'Проект'}</h2>
+          {showComponentHeader && <div className="inspector-subtitle">
+            {component.c4Type ? c4TypeLabel[component.c4Type] : kind.label} · {statusMeta(component.status).short} · {c4Level(component.c4Type)}
+          </div>}
+        </div>
+        <Menu position="bottom-end" shadow="md">
+          <Menu.Target><button type="button" className="icon-button is-small" aria-label="Разделы инспектора">
+            <Icon name="chevron-down" size={14} />
+          </button></Menu.Target>
+          <Menu.Dropdown>
+            {[['component', block || component ? 'Детали' : 'Обзор'], ['relationships', 'Связи'],
+              ['flows', 'Потоки'], ['history', 'История']].map(([value, label]) =>
+              <Menu.Item key={value} leftSection={tab === value ? <Icon name="check" size={13} /> : undefined}
+                onClick={() => { setTab(value); if (creating) props.cancelCreate() }}>{label}</Menu.Item>)}
+          </Menu.Dropdown>
+        </Menu>
         <button type="button" className="icon-button is-small" onClick={onClose} aria-label="Закрыть инспектор">
           <Icon name="close" size={15} />
         </button>
@@ -90,19 +110,17 @@ export function InspectorPanel(props: Props) {
         submit={props.create} cancel={props.cancelCreate} options={props.createOptions} option={props.createOption}
         setOption={props.setCreateOption} />}
 
-      <Tabs value={tab} onChange={value => { setTab(value); if (creating) props.cancelCreate() }} className="inspector-tabs">
-        <Tabs.List grow>
-          <Tabs.Tab value="component" leftSection={<Icon name="info" size={14} />}>{block || component ? 'Детали' : 'Обзор'}</Tabs.Tab>
-          <Tabs.Tab value="relationships" leftSection={<Icon name="link" size={14} />}>Связи</Tabs.Tab>
-          <Tabs.Tab value="flows" leftSection={<Icon name="flow" size={14} />}>Потоки</Tabs.Tab>
-          <Tabs.Tab value="history" leftSection={<Icon name="history" size={14} />}>История</Tabs.Tab>
-        </Tabs.List>
+      <div className="inspector-sections">
 
-        <Tabs.Panel value="component">
+        <div className="inspector-section" hidden={tab !== 'component'}>
           {block ? <BlockDetails key={block.id} block={block} props={props} dependencies={dependencies} /> : component
             ? <ComponentInspector key={component.id} component={component} components={props.tree.components} blocks={props.blocks}
               disabled={props.busy} readonly={readonly} placement={placement} diagram={view?.diagram.id}
-              hasDetail={Boolean(detail)} expanded={props.expanded} onToggleExpanded={() => props.toggleExpanded(component.id)}
+              compactSummary={<CompactComponentSummary key={component.id} component={component} tree={props.tree}
+                view={view} relationships={props.relationships} contextQuery={props.contextQuery}
+                readonly={readonly} busy={props.busy} write={props.write} onSelect={props.select}
+                onRelationship={props.selectRelationship} />}
+              hasDetail={Boolean(detail)}
               onSelect={props.select} write={props.write} openDetail={openDetail}
               onDelete={component.c4Type && props.onDeleteComponent ? () => props.onDeleteComponent?.(component) : undefined}
               canShow={!view?.actions || Boolean(placement) || view.actions.show.some(item => item.componentId === component.id && !item.restriction)}
@@ -114,11 +132,7 @@ export function InspectorPanel(props: Props) {
                   if (map) props.openMap(map.id)
                 }
               } : undefined} projectDetails={<>
-                <TagAssignments tree={props.tree} kind="components" id={component.id} readonly={readonly}
-                  busy={props.busy} write={props.write} />
                 {dependencies}
-                <TechnologyAssignments tree={props.tree} kind="components" id={component.id} readonly={readonly}
-                  busy={props.busy} write={props.write} />
                 <ActualityInspector project={props.project} componentId={component.id} revision={props.tree.revision}
                   contextQuery={props.contextQuery} readonly={readonly} proposal={props.proposal} busy={props.busy} write={props.write} />
               </>}
@@ -130,9 +144,9 @@ export function InspectorPanel(props: Props) {
                 <span className="empty-note-icon"><Icon name="map" size={20} /></span>
                 <p className="muted small">Откройте карту, чтобы увидеть состав и детали компонентов.</p>
               </div>}
-        </Tabs.Panel>
+        </div>
 
-        <Tabs.Panel value="relationships">
+        <div className="inspector-section" hidden={tab !== 'relationships'}>
           {props.focusedRelationship && <RelationshipProfile key={props.focusedRelationship.id}
             item={props.focusedRelationship} project={props.project} tree={props.tree} view={view} contextQuery={props.contextQuery}
             readonly={readonly} busy={props.busy} write={props.write} close={props.clearFocusedRelationship} />}
@@ -141,20 +155,20 @@ export function InspectorPanel(props: Props) {
               tree={props.tree} diagramPath={diagramPath} readonly={readonly}
               busy={props.busy} write={props.write} />
             : <div className="empty-note"><p className="muted small">Откройте карту.</p></div>)}
-        </Tabs.Panel>
+        </div>
 
-        <Tabs.Panel value="flows">
+        <div className="inspector-section" hidden={tab !== 'flows'}>
           {view
             ? <FlowInspector view={view} components={props.tree.components} readonly={readonly}
               busy={props.busy} write={props.write} setActiveStep={props.setActiveStep} />
             : <div className="empty-note"><p className="muted small">Откройте карту.</p></div>}
-        </Tabs.Panel>
+        </div>
 
-        <Tabs.Panel value="history">
+        <div className="inspector-section" hidden={tab !== 'history'}>
           <HistoryPanel versions={props.versions} project={props.project} diagram={view?.diagram.id}
             version={version} openMap={props.openMap} />
-        </Tabs.Panel>
-      </Tabs>
+        </div>
+      </div>
 
       {view && !component && !block && <div className="inspector-foot">
         <span className="muted small">Ревизия {view.revision}</span>

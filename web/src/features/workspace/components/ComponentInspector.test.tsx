@@ -12,7 +12,7 @@ it('keeps the typed name when a different saved name arrives during refresh', ()
   const component = { id: 'service', name: 'Original', description: '', parentId: null, kind: 'Service' as const, status: 'Active' as const, blockId: null }
   const inspector = (name: string) => <MantineProvider env="test">
     <ComponentInspector component={{ ...component, name }} components={[component]} blocks={[]}
-      disabled={false} readonly={false} hasDetail={false} expanded={false} onToggleExpanded={() => {}}
+      disabled={false} readonly={false} hasDetail={false}
       onSelect={() => {}} position={async () => false} write={async () => undefined} />
   </MantineProvider>
   const view = render(inspector('Original'))

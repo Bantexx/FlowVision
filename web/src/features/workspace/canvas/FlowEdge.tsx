@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Position, type Edge, type EdgeProps } from '@xyflow/react'
-import type { Point, RelationshipProtocol, RelationshipShape, RelationshipStyle } from '../../../shared/api/types'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useStore, Position, type Edge, type EdgeProps } from '@xyflow/react'
+import type { BlockFrame, Point, RelationshipProtocol, RelationshipShape, RelationshipStyle } from '../../../shared/api/types'
 import { protocolLabel } from '../../../shared/ui/protocolMeta'
 import { GeometryHandle } from './GeometryHandle'
 import { SliceSwatch } from '../components/SliceSwatch'
 import { noSliceValue, type SliceValue } from './slice'
+import { canvasCardBounds } from './graph'
+import { LabelLayout } from './labelLayout'
 
 export type FlowEdgeData = {
   label: string
@@ -18,12 +20,32 @@ export type FlowEdgeData = {
   saveStyle?: (id: string, style: RelationshipStyle) => Promise<boolean>
   selectEdge?: (id: string) => void
   selected?: boolean
+  hovered?: boolean
   geometryDisabled?: boolean
   slice?: SliceValue
 }
 
 export const defaultRelationshipStyle = (shape: RelationshipShape): RelationshipStyle =>
   ({ shape, labelFraction: 0.5, labelOffset: 0, routeOffset: null })
+
+const labelFractionShifts = [
+  0, -0.05, 0.05, -0.1, 0.1, -0.15, 0.15, -0.2, 0.2,
+  -0.25, 0.25, -0.3, 0.3, -0.35, 0.35, -0.4, 0.4, -0.45, 0.45,
+]
+const labelOffsets = [8, -8, 16, -16]
+const cardGap = 6
+
+function overlaps(a: BlockFrame, b: BlockFrame, gap: number) {
+  return a.x + a.width + gap > b.x && a.x < b.x + b.width + gap
+    && a.y + a.height + gap > b.y && a.y < b.y + b.height + gap
+}
+
+function sameBounds(previous: BlockFrame[], next: BlockFrame[]) {
+  return previous.length === next.length && previous.every(({ x, y, width, height }, index) => {
+    const card = next[index]
+    return x === card.x && y === card.y && width === card.width && height === card.height
+  })
+}
 
 function positionAlong(path: SVGPathElement, length: number, fraction: number, offset = 0) {
   const at = length * fraction
@@ -37,8 +59,12 @@ function positionAlong(path: SVGPathElement, length: number, fraction: number, o
 
 export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data,
   markerStart, markerEnd, style }: EdgeProps<Edge<FlowEdgeData>>) {
+  const zoom = useStore(state => state.transform[2])
+  const cards = useStore(canvasCardBounds, sameBounds)
+  const layout = useContext(LabelLayout)
   const metric = useRef<SVGPathElement>(null)
-  const [anchor, setAnchor] = useState<Point>()
+  const labelButton = useRef<HTMLButtonElement>(null)
+  const [placement, setPlacement] = useState<{ point: Point; fraction?: number; collision: boolean; offset?: number; visible: boolean }>()
   const [labelPreview, setLabelPreview] = useState<Point | null>(null)
   const [routePreview, setRoutePreview] = useState<{ end: boolean; value: number }>()
   const presentation = data?.presentation ?? defaultRelationshipStyle(data?.automatic ?? 'Legacy')
@@ -59,32 +85,91 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
   const c1 = vertical ? { x: sx + route, y: sy + delta } : { x: sx + delta, y: sy + route }
   const c2 = vertical ? { x: tx + routeEnd, y: ty - delta } : { x: tx - delta, y: ty + routeEnd }
   const [legacyPath, labelX, labelY] = getSmoothStepPath({
-    sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 18,
+    sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition, targetPosition, borderRadius: 6,
+    centerX: vertical ? undefined : midX + route, centerY: vertical ? midY + route : undefined,
   })
   const old = { x: labelX + (data?.bend?.x ?? 0), y: labelY + (data?.bend?.y ?? 0) }
   const path = shape === 'Straight' ? `M ${sx},${sy} L ${tx},${ty}`
-    : shape === 'Orthogonal' ? vertical ? `M ${sx},${sy} V ${midY + route} H ${tx} V ${ty}`
-      : `M ${sx},${sy} H ${midX + route} V ${ty} H ${tx}`
+    : shape === 'Orthogonal' ? legacyPath
       : shape === 'Curve' ? `M ${sx},${sy} C ${c1.x},${c1.y} ${c2.x},${c2.y} ${tx},${ty}`
         : data?.bend ? `M ${sourceX},${sourceY} Q ${sourceX + 30},${sourceY} ${old.x},${old.y} Q ${targetX - 30},${targetY} ${targetX},${targetY}`
           : legacyPath
-  const preserveLegacyLabel = shape === 'Legacy' && !data?.presentation
+  const preserveLegacyLabel = shape === 'Legacy' && Boolean(data?.bend) && !data?.presentation
 
-  useLayoutEffect(() => {
-    if (preserveLegacyLabel || !metric.current?.getTotalLength) return
-    const length = metric.current.getTotalLength()
-    if (length > 0) setAnchor(positionAlong(metric.current, length, labelFraction, labelOffset))
-  }, [path, labelFraction, labelOffset, preserveLegacyLabel])
-
-  const point = labelPreview ?? (preserveLegacyLabel ? old : anchor ?? { x: midX, y: midY })
   const selected = data?.selected
-  const labelClass = 'edge-label' + (data?.active || selected ? ' is-active' : '') + (data?.dimmed ? ' is-dimmed' : '')
+  const protocol = data?.protocol ? protocolLabel(data.protocol) : ''
+  const fullLabel = [protocol.trim(), data?.label?.trim()].filter(Boolean).join(' · ')
+  const characters = Array.from(fullLabel)
+  const shortLabel = characters.length > 24 ? characters.slice(0, 23).join('').trimEnd() + '…' : fullLabel
+  const revealed = Boolean(selected || data?.hovered || labelPreview)
+  useLayoutEffect(() => {
+    const svg = metric.current
+    const button = labelButton.current
+    if (!svg?.getTotalLength || !button || !layout) return
+    const length = svg.getTotalLength()
+    const at = (fraction: number) => positionAlong(svg, length, fraction, labelOffset)
+    const preferred = labelPreview ?? (preserveLegacyLabel ? { x: old.x, y: old.y } : at(labelFraction))
+    const candidates = [{ point: preferred, fraction: preserveLegacyLabel ? undefined : labelFraction, offset: 0 }]
+    if (!labelPreview) {
+      const anchors = labelFractionShifts.map(delta => labelFraction + delta)
+        .filter(fraction => fraction > 0 && fraction < 1)
+        .map(fraction => ({ ...at(fraction), fraction }))
+      for (const anchor of anchors) candidates.push({ point: anchor, fraction: anchor.fraction, offset: 0 })
+      for (const offset of labelOffsets) {
+        for (const anchor of anchors) candidates.push({
+          point: { x: anchor.x + anchor.normal.x * offset / zoom, y: anchor.y + anchor.normal.y * offset / zoom },
+          fraction: anchor.fraction, offset,
+        })
+      }
+    }
+    const unregister = layout.register(id, (occupied, reveal) => {
+      if (reveal ? !revealed : zoom < 0.8) {
+        if (!reveal) setPlacement({ point: preferred, collision: false, visible: false })
+        return
+      }
+      // Measure the entire background in graph units, independent of when the zoom transform paints.
+      const width = button.offsetWidth + 0.5
+      const height = button.offsetHeight + 0.5
+      const boxAt = ({ x, y }: Point) => ({ x: x - width / 2, y: y - height / 2, width, height })
+      const blocked = (point: Point) => {
+        const box = boxAt(point)
+        return cards.some(card => overlaps(box, card, cardGap / zoom))
+          || occupied.some(label => overlaps(box, label, 4 / zoom))
+      }
+      const candidate = candidates.find(({ point }) => !blocked(point))
+      if (candidate) {
+        setPlacement({ ...candidate, collision: candidate !== candidates[0], visible: true })
+        return boxAt(candidate.point)
+      }
+      if (!reveal) {
+        setPlacement({ point: preferred, collision: true, visible: false })
+        return
+      }
+      // Keep the hover fallback clear of both cards and labels.
+      const { x, y } = preferred
+      const padding = height / 2 + (cardGap + 1) / zoom
+      const safeY = [...cards, ...occupied].flatMap(box => [box.y - padding, box.y + box.height + padding])
+        .sort((a, b) => Math.abs(a - y) - Math.abs(b - y))
+        .find(candidate => !blocked({ x, y: candidate }))
+      if (safeY === undefined) return
+      const point = { x, y: safeY }
+      setPlacement({ point, collision: true, visible: true })
+      return boxAt(point)
+    })
+    const observer = new ResizeObserver(layout.schedule)
+    observer.observe(button)
+    return () => { observer.disconnect(); unregister() }
+  }, [id, layout, path, labelFraction, labelOffset, preserveLegacyLabel, old.x, old.y, labelPreview, cards, zoom, fullLabel, revealed, data?.saveStyle])
+
+  const point = placement?.point ?? { x: midX, y: midY }
+  const labelClass = 'edge-label' + (data?.active || selected ? ' is-active' : '')
+    + (data?.dimmed ? ' is-dimmed' : '') + (data?.hovered ? ' is-hovered' : '')
   const translate = (point: Point) => ({ transform: `translate(-50%, -50%) translate(${point.x}px,${point.y}px)` })
-  const protocol = data?.protocol && data.protocol !== 'Other'
-    ? <span className={'edge-protocol is-' + data.protocol.toLowerCase()}>{protocolLabel(data.protocol)}</span>
-    : null
-  const label = <>{data?.slice && <SliceSwatch value={data.slice} />}{protocol}{data?.label}</>
-  const edgeStyle = data?.slice && data.slice !== noSliceValue && !data.active
+  const label = <>{data?.slice && <SliceSwatch value={data.slice} />}
+    {shortLabel}
+  </>
+  const labelStyle = { ...translate(point), left: 0, top: 0, visibility: placement?.visible ? 'visible' as const : 'hidden' as const }
+  const edgeStyle = data?.slice && data.slice !== noSliceValue && !data.active && !selected
     ? { ...style, stroke: data.slice.color } : style
 
   async function moveLabel(next: Point) {
@@ -127,18 +212,19 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
   }
 
   return <>
-    <path ref={metric} d={path} fill="none" stroke="none" aria-hidden="true" />
+    <path ref={metric} d={path} fill="none" stroke="none" aria-hidden="true"
+      data-label-fraction={placement?.fraction} data-label-collision={placement?.collision} data-label-offset={placement?.offset} />
     <BaseEdge id={id} path={path} markerStart={markerStart} markerEnd={markerEnd} style={edgeStyle} interactionWidth={28}
       className={data?.active || selected ? 'flow-edge is-active' : 'flow-edge'} />
-    {data?.label && <EdgeLabelRenderer>
-      {data.saveStyle
-        ? <GeometryHandle label={'Переместить подпись: ' + data.label} className={labelClass}
-          style={translate(point)} disabled={data.geometryDisabled} value={point} preview={setLabelPreview}
+    <EdgeLabelRenderer>
+      {fullLabel && (data?.saveStyle
+        ? <GeometryHandle ref={labelButton} label={'Переместить подпись: ' + data.label} title={fullLabel} className={labelClass}
+          style={labelStyle} disabled={data.geometryDisabled} value={point} preview={setLabelPreview}
           save={next => void moveLabel(next)} activate={() => data.selectEdge?.(id)}>{label}</GeometryHandle>
-        : <button type="button" className={labelClass + ' nodrag nopan'} style={translate(point)}
-          onClick={event => { event.stopPropagation(); data.selectEdge?.(id) }}>{label}</button>}
-      {selected && data.saveStyle && (shape === 'Curve' || shape === 'Orthogonal') && routeHandle()}
-      {selected && data.saveStyle && shape === 'Curve' && routeHandle(true)}
-    </EdgeLabelRenderer>}
+        : <button ref={labelButton} type="button" className={labelClass + ' nodrag nopan'} style={labelStyle}
+          aria-label={fullLabel} title={fullLabel} onClick={event => { event.stopPropagation(); data?.selectEdge?.(id) }}>{label}</button>)}
+      {selected && data?.saveStyle && (shape === 'Curve' || shape === 'Orthogonal') && routeHandle()}
+      {selected && data?.saveStyle && shape === 'Curve' && routeHandle(true)}
+    </EdgeLabelRenderer>
   </>
 }

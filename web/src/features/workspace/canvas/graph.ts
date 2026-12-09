@@ -1,7 +1,6 @@
-import { MarkerType, type Edge, type Node } from '@xyflow/react'
+import { MarkerType, type Edge, type Node, type ReactFlowState } from '@xyflow/react'
 import type { Block, BlockFrame, Component, DiagramView, Point, RelationshipProtocol, RelationshipStyle, Size } from '../../../shared/api/types'
 import type { FlowEdgeData } from './FlowEdge'
-import { componentPath } from '../../../shared/ui/c4Meta'
 import { noSliceValue, type MapSlice, type SliceValue } from './slice'
 
 export type ComponentNodeData = {
@@ -9,11 +8,10 @@ export type ComponentNodeData = {
   childCount: number
   totalChildren: number
   expanded: boolean
-  incoming: number
-  outgoing: number
   onToggle: (id: string) => void
   openDetail?: (id: string) => void
-  ownerPath?: string
+  moreChildren?: number
+  showMore?: () => void
   showStatus?: boolean
   technologies?: string[]
   slice?: SliceValue
@@ -39,18 +37,25 @@ export type ComponentFlowNode = Node<ComponentNodeData, 'component'>
 export type ContentFlowNode = Node<ContentNodeData, 'content'>
 export type BlockFlowNode = Node<BlockNodeData, 'block'>
 
-export const NODE_WIDTH = 252
-export const NODE_HEIGHT = 96
-export const CONTAINER_WIDTH = 316
-export const ROW_HEIGHT = 72
-export const ROW_GAP = 8
-export const CHILD_TOP = 112
-export const CHILD_INSET = 14
+export const NODE_WIDTH = 236
+export const NODE_HEIGHT = 104
+export const CONTAINER_WIDTH = NODE_WIDTH
+export const ROW_HEIGHT = 24
+export const CHILD_TOP = 76
+export const CHILD_INSET = 10
 export const BLOCK_INSET = 18
 export const BLOCK_HEADER = 34
 
+export function canvasCardBounds({ nodeLookup }: ReactFlowState): BlockFrame[] {
+  return Array.from(nodeLookup.values()).flatMap(node =>
+    !node.hidden && (node.type === 'component' || node.type === 'content')
+      ? [{ ...node.internals.positionAbsolute,
+        width: node.measured.width ?? node.width ?? 0, height: node.measured.height ?? node.height ?? 0 }]
+      : [])
+}
+
 export const containerHeight = (rows: number) =>
-  CHILD_TOP + rows * ROW_HEIGHT + Math.max(0, rows - 1) * ROW_GAP + 14
+  Math.max(NODE_HEIGHT, CHILD_TOP + rows * ROW_HEIGHT + 8)
 
 export type ProtocolFilter = RelationshipProtocol | 'All'
 
@@ -62,6 +67,8 @@ export type GraphInput = {
   selected: string | null
   activeStep: string | null
   expanded: ReadonlySet<string>
+  showAllChildren?: ReadonlySet<string>
+  onShowMore?: (id: string) => void
   accent?: string
   protocol?: ProtocolFilter
   slice?: MapSlice
@@ -77,6 +84,7 @@ export type GraphInput = {
   saveStyle?: (id: string, style: RelationshipStyle) => Promise<boolean>
   selectEdge?: (id: string) => void
   selectedEdge?: string
+  hoveredEdges?: ReadonlySet<string>
   geometryDisabled?: boolean
 }
 
@@ -84,8 +92,8 @@ export type GraphInput = {
  * Builds the canvas model: block zones, placed components, inline contents of
  * expanded components and the visible directed relationships between them.
  */
-export function toGraph({ view, components, blocks = [], selected, activeStep, expanded, accent = '#1f5ee8', slice,
-  protocol = 'All', showStatuses, technologyNames, onToggle, openDetail, onSelectBlock, positions = {}, sizePreview, previewSize, saveSize, saveStyle, selectEdge, selectedEdge, geometryDisabled }: GraphInput) {
+export function toGraph({ view, components, blocks = [], selected, activeStep, expanded, showAllChildren, onShowMore, accent = '#2F5BD8', slice,
+  protocol = 'All', showStatuses, technologyNames, onToggle, openDetail, onSelectBlock, positions = {}, sizePreview, previewSize, saveSize, saveStyle, selectEdge, selectedEdge, hoveredEdges, geometryDisabled }: GraphInput) {
   const relationships = view.relationships.filter(relationship => protocol === 'All' || relationship.protocol === protocol)
   const byId = new Map(components.map(component => [component.id, component]))
   const children = new Map<string, Component[]>()
@@ -97,18 +105,6 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
   }
 
   const placed = new Set(view.placements.map(placement => placement.componentId))
-  const incoming = new Map<string, number>()
-  const outgoing = new Map<string, number>()
-  for (const relationship of relationships) {
-    if (relationship.direction === 'Undirected') continue
-    outgoing.set(relationship.sourceId, (outgoing.get(relationship.sourceId) ?? 0) + 1)
-    incoming.set(relationship.targetId, (incoming.get(relationship.targetId) ?? 0) + 1)
-    if (relationship.direction === 'Bidirectional') {
-      outgoing.set(relationship.targetId, (outgoing.get(relationship.targetId) ?? 0) + 1)
-      incoming.set(relationship.sourceId, (incoming.get(relationship.sourceId) ?? 0) + 1)
-    }
-  }
-
   const related = new Set<string>()
   if (selected) {
     related.add(selected)
@@ -125,14 +121,22 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
 
   const active = relationships.find(relationship => relationship.id === activeStep)
   const activeIds = new Set(active ? [active.sourceId, active.targetId] : [])
-  const shifts = view.diagram.viewKind ? new Map<string, number>() : resolveShifts(view, children, placed, expanded)
+  const inlineById = new Map<string, { children: Component[]; more: number }>()
+  for (const id of expanded) {
+    const available = (children.get(id) ?? []).filter(child => !placed.has(child.id))
+    const limit = onShowMore && !showAllChildren?.has(id) ? 4 : available.length
+    inlineById.set(id, { children: available.slice(0, limit), more: Math.max(0, available.length - limit) })
+  }
+  const shifts = resolveShifts(view, inlineById)
   const nodes: (ComponentFlowNode | ContentFlowNode)[] = []
   const cards: ComponentFlowNode[] = []
   for (const placement of view.placements) {
     const component = byId.get(placement.componentId) ?? view.components.find(item => item.id === placement.componentId)
     if (!component) continue
     const available = (children.get(component.id) ?? []).filter(child => !placed.has(child.id))
-    const inline = !view.diagram.viewKind && expanded.has(component.id) ? available : []
+    const composition = inlineById.get(component.id)
+    const inline = composition?.children ?? []
+    const more = composition?.more ?? 0
     const isOpen = inline.length > 0
     const x = placement.x
     const y = placement.y + (shifts.get(placement.componentId) ?? 0)
@@ -143,7 +147,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
       component.status === 'Removed' ? 'is-removed' : '',
     ].filter(Boolean).join(' ')
     const width = isOpen ? CONTAINER_WIDTH : NODE_WIDTH
-    const height = isOpen ? containerHeight(inline.length) : view.diagram.viewKind ? 108 : NODE_HEIGHT
+    const height = isOpen ? containerHeight(inline.length + Number(more > 0)) : NODE_HEIGHT
 
     const card: ComponentFlowNode = {
       id: component.id,
@@ -152,16 +156,14 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
       data: {
         component,
         slice: slice && (slice.components.get(component.id) ?? noSliceValue),
-        childCount: view.diagram.viewKind ? 0 : available.length,
+        childCount: available.length,
+        moreChildren: more,
+        showMore: onShowMore && (() => onShowMore(component.id)),
         openDetail: component.c4Type && component.c4Type !== 'Person' ? openDetail : undefined,
-        ownerPath: view.diagram.viewKind && component.parentId && component.parentId !== view.diagram.scopeId
-          ? componentPath(component, components) : undefined,
         totalChildren: (children.get(component.id) ?? []).length,
         showStatus: showStatuses,
         technologies: technologyNames?.get(component.id),
         expanded: isOpen,
-        incoming: incoming.get(component.id) ?? 0,
-        outgoing: outgoing.get(component.id) ?? 0,
         onToggle,
       },
       ariaLabel: component.name,
@@ -183,7 +185,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
         extent: 'parent',
         expandParent: false,
         draggable: false,
-        position: { x: CHILD_INSET, y: CHILD_TOP + index * (ROW_HEIGHT + ROW_GAP) },
+        position: { x: CHILD_INSET, y: CHILD_TOP + index * ROW_HEIGHT },
         data: { component: child, totalChildren: (children.get(child.id) ?? []).length,
           slice: slice && (slice.components.get(child.id) ?? noSliceValue) },
         ariaLabel: child.name,
@@ -264,7 +266,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
       const dimmed = Boolean(selected) && !(related.has(relationship.sourceId) && related.has(relationship.targetId))
       const value = slice && (slice.relationships.get(relationship.id) ?? noSliceValue)
       const style = styles.get(relationship.id)
-      const automatic = view.diagram.viewKind ? 'Curve' : 'Legacy'
+      const automatic = bends.has(relationship.id) ? 'Legacy' : 'Orthogonal'
       const source = cardById.get(relationship.sourceId)
       const target = cardById.get(relationship.targetId)
       let sourceHandle: string | undefined
@@ -284,7 +286,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
       const spread = (ids.indexOf(relationship.id) - (ids.length - 1) / 2) * Math.min(12, 46 / ids.length)
       const marker = {
         type: MarkerType.ArrowClosed,
-        color: isActive ? accent : value && value !== noSliceValue ? value.color : '#8ba0bd',
+        color: isActive || relationship.id === selectedEdge ? accent : value && value !== noSliceValue ? value.color : '#545C66',
         width: 15,
         height: 15,
       }
@@ -299,7 +301,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
         interactionWidth: 28,
         data: { label: relationship.name, protocol: relationship.protocol, active: isActive, dimmed,
           bend: bends.get(relationship.id), presentation: style, automatic, saveStyle, selectEdge,
-          selected: relationship.id === selectedEdge, spread, geometryDisabled, slice: value },
+          selected: relationship.id === selectedEdge, hovered: hoveredEdges?.has(relationship.id), spread, geometryDisabled, slice: value },
         markerStart: relationship.direction === 'Bidirectional' ? marker : undefined,
         markerEnd: relationship.direction === 'Undirected' ? undefined : marker,
         className: dimmed ? 'is-dimmed' : '',
@@ -311,15 +313,13 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
 
 /** Expanded containers grow in height. Push the cards below them down so the
  * revealed contents never cover a neighbouring component. */
-function resolveShifts(view: DiagramView, children: Map<string, Component[]>, placed: Set<string>, expanded: ReadonlySet<string>) {
+function resolveShifts(view: DiagramView, inlineById: ReadonlyMap<string, { children: Component[]; more: number }>) {
   const shifts = new Map<string, number>()
   const ordered = [...view.placements].sort((a, b) => a.y - b.y || a.x - b.x)
   for (const placement of ordered) {
-    const inline = expanded.has(placement.componentId)
-      ? (children.get(placement.componentId) ?? []).filter(child => !placed.has(child.id))
-      : []
-    if (!inline.length) continue
-    const extra = containerHeight(inline.length) - NODE_HEIGHT
+    const inline = inlineById.get(placement.componentId)
+    if (!inline?.children.length) continue
+    const extra = containerHeight(inline.children.length + Number(inline.more > 0)) - NODE_HEIGHT
     for (const other of ordered) {
       if (other.componentId === placement.componentId || other.y <= placement.y) continue
       shifts.set(other.componentId, (shifts.get(other.componentId) ?? 0) + extra)

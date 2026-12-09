@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core'
 import { api } from '../../../shared/api/client'
 import type { Technology, TechnologyUse, TechnologyView, Tree } from '../../../shared/api/types'
+import { iconFor } from '../../../shared/ui/techIcons'
 import type { Write } from '../types'
 
 export function TechnologyCatalog({ tree, contextQuery, readonly, busy, close, write, openUsage }: {
@@ -21,6 +22,9 @@ export function TechnologyCatalog({ tree, contextQuery, readonly, busy, close, w
     <Stack gap="sm">
       <Select label="Технология" placeholder={readonly ? 'Выберите технологию' : 'Новая технология'}
         searchable clearable value={selected} data={catalog.map(item => ({ value: item.id, label: item.name }))}
+        leftSection={technology ? iconFor(technology.name) : undefined}
+        renderOption={({ option }) => <Group gap={8}>{iconFor(option.label)}{option.label}</Group>}
+        nothingFoundMessage="Технологии не найдены"
         onChange={setSelected} />
       {!readonly && <TechnologyForm key={technology?.id ?? 'new'} item={technology} busy={busy}
         submit={async fields => {
