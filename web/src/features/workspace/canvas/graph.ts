@@ -1,11 +1,15 @@
 import { MarkerType, type Edge, type Node, type ReactFlowState } from '@xyflow/react'
 import type { Block, BlockFrame, Component, DiagramView, Point, RelationshipProtocol, RelationshipStyle, Size } from '../../../shared/api/types'
+import { c4ViewLabel } from '../../../shared/ui/c4Meta'
 import type { FlowEdgeData } from './FlowEdge'
 import { noSliceValue, type MapSlice, type SliceValue } from './slice'
+import { settleDirection, settleSide } from './edgeSides'
 
 export type ComponentNodeData = {
   component: Component
   childCount: number
+  /** Соседи по связям на этой карте. */
+  neighbors?: Set<string>
   totalChildren: number
   expanded: boolean
   onToggle: (id: string) => void
@@ -15,6 +19,8 @@ export type ComponentNodeData = {
   showStatus?: boolean
   technologies?: string[]
   slice?: SliceValue
+  /** Порядковый номер карточки на карте: задаёт задержку появления. */
+  order?: number
 }
 
 export type ContentNodeData = {
@@ -37,6 +43,15 @@ export type ComponentFlowNode = Node<ComponentNodeData, 'component'>
 export type ContentFlowNode = Node<ContentNodeData, 'content'>
 export type BlockFlowNode = Node<BlockNodeData, 'block'>
 
+export type ScopeNodeData = {
+  name: string
+  /** «Контейнеры системы · L2» и подобные подписи уровня. */
+  level: string
+  count: number
+}
+
+export type ScopeFlowNode = Node<ScopeNodeData, 'scope'>
+
 export const NODE_WIDTH = 236
 export const NODE_HEIGHT = 104
 export const CONTAINER_WIDTH = NODE_WIDTH
@@ -45,6 +60,9 @@ export const CHILD_TOP = 76
 export const CHILD_INSET = 10
 export const BLOCK_INSET = 18
 export const BLOCK_HEADER = 34
+/** Boundary of the focused element on a composition map. */
+export const SCOPE_INSET = 24
+export const SCOPE_HEADER = 36
 
 export function canvasCardBounds({ nodeLookup }: ReactFlowState): BlockFrame[] {
   return Array.from(nodeLookup.values()).flatMap(node =>
@@ -84,7 +102,6 @@ export type GraphInput = {
   saveStyle?: (id: string, style: RelationshipStyle) => Promise<boolean>
   selectEdge?: (id: string) => void
   selectedEdge?: string
-  hoveredEdges?: ReadonlySet<string>
   geometryDisabled?: boolean
 }
 
@@ -93,7 +110,7 @@ export type GraphInput = {
  * expanded components and the visible directed relationships between them.
  */
 export function toGraph({ view, components, blocks = [], selected, activeStep, expanded, showAllChildren, onShowMore, accent = '#2F5BD8', slice,
-  protocol = 'All', showStatuses, technologyNames, onToggle, openDetail, onSelectBlock, positions = {}, sizePreview, previewSize, saveSize, saveStyle, selectEdge, selectedEdge, hoveredEdges, geometryDisabled }: GraphInput) {
+  protocol = 'All', showStatuses, technologyNames, onToggle, openDetail, onSelectBlock, positions = {}, sizePreview, previewSize, saveSize, saveStyle, selectEdge, selectedEdge, geometryDisabled }: GraphInput) {
   const relationships = view.relationships.filter(relationship => protocol === 'All' || relationship.protocol === protocol)
   const byId = new Map(components.map(component => [component.id, component]))
   const children = new Map<string, Component[]>()
@@ -129,6 +146,16 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
   }
   const shifts = resolveShifts(view, inlineById)
   const nodes: (ComponentFlowNode | ContentFlowNode)[] = []
+  // Соседи по связям в терминах компонентов: нужны карточкам для подсветки наведения.
+  const adjacency = new Map<string, Set<string>>()
+  for (const relationship of view.relationships) {
+    const { sourceId, targetId } = relationship
+    if (!adjacency.has(sourceId)) adjacency.set(sourceId, new Set())
+    if (!adjacency.has(targetId)) adjacency.set(targetId, new Set())
+    adjacency.get(sourceId)!.add(targetId)
+    adjacency.get(targetId)!.add(sourceId)
+  }
+
   const cards: ComponentFlowNode[] = []
   for (const placement of view.placements) {
     const component = byId.get(placement.componentId) ?? view.components.find(item => item.id === placement.componentId)
@@ -162,9 +189,12 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
         openDetail: component.c4Type && component.c4Type !== 'Person' ? openDetail : undefined,
         totalChildren: (children.get(component.id) ?? []).length,
         showStatus: showStatuses,
+        // Соседи по связям: наведение на объект приглушает несвязанные карточки.
+        neighbors: adjacency.get(component.id),
         technologies: technologyNames?.get(component.id),
         expanded: isOpen,
         onToggle,
+        order: cards.length,
       },
       ariaLabel: component.name,
       className: classes,
@@ -242,6 +272,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
       [x + (block.width ?? 0) - BLOCK_INSET, y + (block.height ?? 0) - BLOCK_INSET],
     ]
   }
+  const scopeNode = buildScope(view, cards, byId)
   const endpointIds = new Map([
     ...nodes.map(node => [node.id, node.id] as const),
     ...blockNodes.map(node => [node.data.block.id, node.id] as const),
@@ -274,10 +305,14 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
       if (source && target && (style?.shape ?? automatic) !== 'Legacy') {
         const dx = target.position.x - source.position.x
         const dy = target.position.y - source.position.y
-        if (Math.abs(dy) > Math.abs(dx)) {
-          sourceHandle = dy > 0 ? 'out-bottom' : 'out-top'
-          targetHandle = dy > 0 ? 'in-top' : 'in-bottom'
-        } else if (dx < 0) {
+        // Гистерезис: пока перетаскиваемая карточка не пересекла диагональ с запасом,
+        // связь держит прежнюю сторону, иначе линия «прыгает» между вариантами маршрута.
+        const axis = settleSide(relationship.id, dx, dy)
+        if (axis === 'v') {
+          const down = settleDirection(relationship.id + ':v', dy)
+          sourceHandle = down ? 'out-bottom' : 'out-top'
+          targetHandle = down ? 'in-top' : 'in-bottom'
+        } else if (settleDirection(relationship.id + ':h', dx) < 0) {
           sourceHandle = 'out-left'
           targetHandle = 'in-right'
         }
@@ -300,15 +335,61 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
         animated: isActive,
         interactionWidth: 28,
         data: { label: relationship.name, protocol: relationship.protocol, active: isActive, dimmed,
+          sourceId: endpointIds.get(relationship.sourceId), targetId: endpointIds.get(relationship.targetId),
           bend: bends.get(relationship.id), presentation: style, automatic, saveStyle, selectEdge,
-          selected: relationship.id === selectedEdge, hovered: hoveredEdges?.has(relationship.id), spread, geometryDisabled, slice: value },
+          selected: relationship.id === selectedEdge, spread, geometryDisabled, slice: value },
         markerStart: relationship.direction === 'Bidirectional' ? marker : undefined,
         markerEnd: relationship.direction === 'Undirected' ? undefined : marker,
         className: dimmed ? 'is-dimmed' : '',
       }
     })
 
-  return { nodes: [...blockNodes, ...nodes], edges, shifts, blockOrigins, blockFrames }
+  return { nodes: [...(scopeNode ? [scopeNode] : []), ...blockNodes, ...nodes], edges, shifts, blockOrigins, blockFrames }
+}
+
+/**
+ * Draws the boundary of the map's focus element: its own descendants stay inside,
+ * people and external systems placed on the map stay outside.
+ */
+function buildScope(view: DiagramView, cards: ComponentFlowNode[], byId: ReadonlyMap<string, Component>): ScopeFlowNode | undefined {
+  const scopeId = view.diagram.scopeId
+  if (!scopeId) return undefined
+  const scope = byId.get(scopeId)
+  if (!scope) return undefined
+  const inside = (component: Component) => {
+    for (let id = component.parentId; id; id = byId.get(id)?.parentId ?? null) if (id === scopeId) return true
+    return false
+  }
+  const members = cards.filter(card => inside(card.data.component))
+  if (!members.length) return undefined
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  for (const card of members) {
+    left = Math.min(left, card.position.x)
+    top = Math.min(top, card.position.y)
+    right = Math.max(right, card.position.x + (card.width ?? NODE_WIDTH))
+    bottom = Math.max(bottom, card.position.y + (card.height ?? NODE_HEIGHT))
+  }
+  const position = { x: left - SCOPE_INSET, y: top - SCOPE_HEADER - 12 }
+  const width = right + SCOPE_INSET - position.x
+  const height = bottom + SCOPE_INSET - position.y
+  return {
+    id: 'scope',
+    type: 'scope',
+    position,
+    data: { name: scope.name, level: view.diagram.viewKind ? c4ViewLabel[view.diagram.viewKind] : '', count: members.length },
+    ariaLabel: 'Граница карты: ' + scope.name,
+    selectable: false,
+    draggable: false,
+    focusable: false,
+    connectable: false,
+    zIndex: 0,
+    width,
+    height,
+    style: { width, height },
+  }
 }
 
 /** Expanded containers grow in height. Push the cards below them down so the

@@ -4,6 +4,7 @@ import { Icon } from '../../../shared/ui/icons'
 import { c4ViewLabel } from '../../../shared/ui/c4Meta'
 import { kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
 import { plural } from '../../../shared/ui/format'
+import { setLinkedHover, useLinkedHover } from '../hoverLink'
 
 export function MapOverview({ view, tree, scopeName, onSelect, onOpenFlows, display }: {
   view: DiagramView
@@ -13,6 +14,7 @@ export function MapOverview({ view, tree, scopeName, onSelect, onOpenFlows, disp
   onSelect: (id: string) => void
   onOpenFlows: () => void
 }) {
+  const hovered = useLinkedHover()
   const names = new Map(tree.components.map(component => [component.id, component.name]))
   const placed = view.placements.length
   const stepCount = view.flows.reduce((total, flow) => total + flow.steps.length, 0)
@@ -36,7 +38,11 @@ export function MapOverview({ view, tree, scopeName, onSelect, onOpenFlows, disp
       <div className="block-head"><h3><Icon name="cube" size={14} /> На карте</h3><span className="muted small">{placed}</span></div>
       <div className="overview-list">{view.components.map(component => {
         const kind = kindMeta(component.kind)
-        return <button key={component.id} type="button" className="overview-row" onClick={() => onSelect(component.id)}>
+        return <button key={component.id} type="button"
+          className={'overview-row' + (hovered === component.id ? ' is-linked' : '')}
+          onMouseEnter={() => setLinkedHover(component.id)} onMouseLeave={() => setLinkedHover(null)}
+          onFocus={() => setLinkedHover(component.id)} onBlur={() => setLinkedHover(null)}
+          onClick={() => onSelect(component.id)}>
           <span className="child-glyph" style={{ color: kind.color }}><Icon name={kind.icon} size={13} /></span>
           <span className="child-name">{component.name}</span>
           <span className="status-badge" data-status={component.status}>{statusMeta(component.status).label}</span>

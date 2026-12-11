@@ -4,6 +4,7 @@ import type { Block, Component, Diagram, Tree } from '../../../shared/api/types'
 import { c4ViewLabel, componentPath } from '../../../shared/ui/c4Meta'
 import { kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
 import { Icon } from '../../../shared/ui/icons'
+import { setLinkedHover, useLinkedHover } from '../hoverLink'
 
 type Props = {
   tree: Tree
@@ -171,6 +172,7 @@ function ModelTree({ branches, parent, open, toggle, selected, select, details, 
   pathLabel?: (component: Component) => string
   onOpenMap: (id: string) => void
 }) {
+  const hovered = useLinkedHover()
   const items = branches.get(parent) ?? []
   return <ul className={'model-tree' + (parent ? ' is-nested' : '')}>
     {items.map(component => {
@@ -187,7 +189,10 @@ function ModelTree({ branches, parent, open, toggle, selected, select, details, 
               <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} />
             </button>
             : <span className="tree-toggle is-blank" aria-hidden="true"><i /></span>}
-          <button type="button" className="tree-label" aria-label={pathLabel?.(component) ?? component.name} aria-pressed={selected === component.id}
+          <button type="button" className={'tree-label' + (hovered === component.id ? ' is-linked' : '')}
+            aria-label={pathLabel?.(component) ?? component.name} aria-pressed={selected === component.id}
+            onMouseEnter={() => setLinkedHover(component.id)} onMouseLeave={() => setLinkedHover(null)}
+            onFocus={() => setLinkedHover(component.id)} onBlur={() => setLinkedHover(null)}
             onClick={() => select(component.id)}>
             <span className="tree-glyph" style={{ color: kind.color }}><Icon name={kind.icon} size={13} /></span>
             <span title={pathLabel?.(component)}>{pathLabel?.(component) ?? component.name}</span>

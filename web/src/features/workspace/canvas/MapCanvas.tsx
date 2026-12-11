@@ -12,12 +12,18 @@ import { relationshipProtocols } from '../../../shared/ui/protocolMeta'
 import { BlockNode } from './BlockNode'
 import { ComponentNode } from './ComponentNode'
 import { ContentNode } from './ContentNode'
+import { ScopeNode } from './ScopeNode'
 import { FlowEdge, type FlowEdgeData } from './FlowEdge'
 import { createLabelLayout, LabelLayout } from './labelLayout'
-import { BLOCK_HEADER, BLOCK_INSET, NODE_HEIGHT, NODE_WIDTH, canvasCardBounds, toGraph, type BlockFlowNode, type ComponentFlowNode, type ContentFlowNode, type ProtocolFilter } from './graph'
+import { BLOCK_HEADER, BLOCK_INSET, NODE_HEIGHT, NODE_WIDTH, canvasCardBounds, toGraph, type BlockFlowNode, type ComponentFlowNode, type ContentFlowNode, type ProtocolFilter, type ScopeFlowNode } from './graph'
+import { resetEdgeSides } from './edgeSides'
 import type { MapSlice } from './slice'
+import { setHoveredEdge, setLinkedHover } from '../hoverLink'
 
-const nodeTypes: NodeTypes = { component: ComponentNode, content: ContentNode, block: BlockNode }
+const nodeTypes: NodeTypes = { component: ComponentNode, content: ContentNode, block: BlockNode, scope: ScopeNode }
+type AnyFlowNode = ComponentFlowNode | ContentFlowNode | BlockFlowNode | ScopeFlowNode
+
+
 const edgeTypes: EdgeTypes = { flow: FlowEdge }
 const endpointId = (nodeId: string) => nodeId.startsWith('block:') ? nodeId.slice(6) : nodeId
 const zoomLabels = {
@@ -28,7 +34,7 @@ const zoomLabels = {
   'minimap.ariaLabel': 'Мини-карта',
 }
 
-type CanvasInstance = ReactFlowInstance<ComponentFlowNode | ContentFlowNode | BlockFlowNode, Edge<FlowEdgeData>>
+type CanvasInstance = ReactFlowInstance<AnyFlowNode, Edge<FlowEdgeData>>
 export type CanvasControls = Pick<CanvasInstance, 'fitView' | 'getZoom' | 'zoomIn' | 'zoomOut'>
 
 function CanvasMiniMap({ inspectorOpen }: { inspectorOpen: boolean }) {
@@ -52,7 +58,7 @@ function CanvasMiniMap({ inspectorOpen }: { inspectorOpen: boolean }) {
     return edge - width >= 10 ? state.width - edge : inset
   })
 
-  return <MiniMap<ComponentFlowNode | ContentFlowNode | BlockFlowNode> position="bottom-right"
+  return <MiniMap<AnyFlowNode> position="bottom-right"
     style={{ width, height, marginBottom: bottom, marginRight: right }}
     pannable zoomable ariaLabel="Мини-карта"
     nodeColor={node => 'component' in node.data ? kindMeta(node.data.component.kind).color : 'var(--fv-line)'}
@@ -99,7 +105,6 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
   toggleExpanded, collapseAll, select, createEdge, position, moveBlock, resizeBlock, styleEdge, selectEdge, selectedEdge, openMap, openDetail, removeCard }: Props) {
   const computed = useComputedColorScheme('light', { getInitialValueInEffect: false })
   const accent = computed === 'dark' ? '#2F5BD8' : '#1B3A9C'
-  const [hoveredEdges, setHoveredEdges] = useState<ReadonlySet<string>>()
   const [positions, setPositions] = useState<Record<string, Point>>({})
   const [sizePreview, setSizePreview] = useState<{ id: string; size: Size }>()
   const [pending, setPending] = useState<{ id: string; point: Point; origin?: Point }>()
@@ -150,22 +155,27 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
       if (map) openMap(map.id)
     } : openDetail,
     sizePreview, geometryDisabled, previewSize: readonly ? undefined : previewSize,
-    saveSize: readonly ? undefined : saveSize, saveStyle: readonly ? undefined : styleEdge, selectEdge, selectedEdge, hoveredEdges,
+    saveSize: readonly ? undefined : saveSize, saveStyle: readonly ? undefined : styleEdge, selectEdge, selectedEdge,
   }), [view, components, blocks, selected, activeStep, expanded, accent, positions, toggleExpanded, showAllChildren, showMore, chooseEndpoint,
-    linking, linkSource, sizePreview, geometryDisabled, readonly, previewSize, saveSize, styleEdge, selectEdge, selectedEdge, hoveredEdges, protocolFilter, slice, showStatuses, technologyNames, diagrams, openMap, openDetail])
+    linking, linkSource, sizePreview, geometryDisabled, readonly, previewSize, saveSize, styleEdge, selectEdge, selectedEdge, protocolFilter, slice, showStatuses, technologyNames, diagrams, openMap, openDetail])
+
+  // Новая карта — новые относительные положения: запомненные стороны связей не переносим.
+  useEffect(() => { resetEdgeSides() }, [])
 
   function hoverEdges(event: MouseEvent, edge: Edge) {
-    // A route can be entirely covered by other edges, including their invisible hit strokes.
-    const next = new Set([edge.id])
+    // Маршрут может быть целиком перекрыт другими связями, включая их невидимые штрихи для клика,
+    // поэтому берём верхнюю связь под курсором. Пишем в стор: граф не пересобирается.
+    let id = edge.id
     for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
-      const id = element.closest('.react-flow__edge')?.getAttribute('data-id')
-      if (id && canvasRef.current?.contains(element)) next.add(id)
+      const found = element.closest('.react-flow__edge')?.getAttribute('data-id')
+      if (found && canvasRef.current?.contains(element)) { id = found; break }
     }
-    setHoveredEdges(previous => previous?.size === next.size && [...next].every(id => previous.has(id)) ? previous : next)
+    setHoveredEdge(id)
   }
 
   const expandable = graph.nodes.flatMap(node => node.type === 'component' && node.data.childCount ? [node.id] : [])
-  const menuNode = menu && graph.nodes.find(node => node.id === menu.id && node.type !== 'block')
+  const menuNode = menu && graph.nodes.find((node): node is ComponentFlowNode | ContentFlowNode =>
+    node.id === menu.id && (node.type === 'component' || node.type === 'content'))
   const menuDetail = menu && diagrams.find(diagram => diagram.scopeId === menu.id && diagram.viewKind !== 'SystemContext' && diagram.isPrimary !== false)
   function expandAll() {
     for (const id of expandable) if (!expanded.has(id)) toggleExpanded(id)
@@ -176,7 +186,7 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
     if (!canvas) return flow.getViewport().y
     const footer = canvasRef.current?.closest('.workspace')?.querySelector('.workspace-footer')?.getBoundingClientRect()
     const bottom = Math.min(canvas.bottom, footer?.top ?? canvas.bottom)
-    const cards = flow.getNodes().filter(node => !node.hidden && node.type !== 'block')
+    const cards = flow.getNodes().filter(node => !node.hidden && node.type !== 'block' && node.type !== 'scope')
     if (!cards.length) return flow.getViewport().y
     const { y, height } = flow.getNodesBounds(cards)
     return (bottom - canvas.top) / 2 - (y + height / 2) * zoom
@@ -198,22 +208,39 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
     return () => cancelAnimationFrame(frame)
   }, [instance, expanded, showAllChildren])
 
-  const fitCanvas = useCallback((flow: CanvasInstance, duration = 0) => {
+  /** Viewport that fits the map into the area not covered by the inspector and the footer. */
+  const fitViewport = useCallback((flow: CanvasInstance) => {
     const canvas = canvasRef.current?.getBoundingClientRect()
-    if (!canvas) return Promise.resolve(false)
+    if (!canvas) return undefined
     const panel = canvas.width > 760
       ? canvasRef.current?.closest('.stage:not(.is-inspector-closed)')?.querySelector('.inspector')
       : undefined
     const footer = canvasRef.current?.closest('.workspace')?.querySelector('.workspace-footer')
     const width = Math.min(canvas.right, panel?.getBoundingClientRect().left ?? canvas.right) - canvas.left
     const height = Math.min(canvas.bottom, footer?.getBoundingClientRect().top ?? canvas.bottom) - canvas.top
-    const nodes = flow.getNodes().filter(node => !node.hidden)
-    const bounds = flow.getNodesBounds(nodes)
-    if (width <= 0 || height <= 0 || !bounds.width || !bounds.height) return Promise.resolve(false)
+    const bounds = flow.getNodesBounds(flow.getNodes().filter(node => !node.hidden))
+    if (width <= 0 || height <= 0 || !bounds.width || !bounds.height) return undefined
     // React Flow's fit calculation, using the unobstructed area rather than the full viewport.
-    const viewport = getViewportForBounds(bounds, width, height, canvas.width <= 760 ? 0.62 : 0.12, 1, 0.12)
-    return flow.setViewport(viewport, { duration, interpolate: 'linear' })
+    return getViewportForBounds(bounds, width, height, canvas.width <= 760 ? 0.62 : 0.12, 1, 0.12)
   }, [])
+
+  const fitCanvas = useCallback((flow: CanvasInstance, duration = 0) => {
+    const viewport = fitViewport(flow)
+    if (!viewport) return Promise.resolve(false)
+    return flow.setViewport(viewport, { duration, interpolate: 'linear' })
+  }, [fitViewport])
+
+  /** Вход на карту: камера подъезжает к масштабу вписывания, а не переключается рывком. */
+  const settleCanvas = useCallback((flow: CanvasInstance) => {
+    const target = fitViewport(flow)
+    if (!target) return
+    if (reduceMotion) { void flow.setViewport(target, { duration: 0 }); return }
+    const from = { ...target, zoom: target.zoom * 0.86 }
+    // Сначала ставим камеру чуть дальше, и только после применения подъезжаем к масштабу вписывания:
+    // иначе два setViewport гоняются друг с другом и анимации не видно.
+    void flow.setViewport(from, { duration: 0 })
+      .then(applied => { if (applied) void flow.setViewport(target, { duration: 340, interpolate: 'linear' }) })
+  }, [fitViewport, reduceMotion])
 
   useEffect(() => {
     if (!instance || !canvasRef.current) return
@@ -258,14 +285,14 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
       if (focusId && instance.getNode(focusId)) {
         void instance.fitView({ nodes: [{ id: focusId }], padding: 0.25, maxZoom: 1.45, duration })
       } else if (!manualViewport.current) {
-        void fitCanvas(instance, duration)
+        settleCanvas(instance)
       }
     }, 80)
     return () => window.clearTimeout(timer)
-  }, [instance, duration, blocks.length, view.placements.length, focusRequest, fitCanvas])
+  }, [instance, duration, blocks.length, view.placements.length, focusRequest, fitCanvas, settleCanvas])
 
   const onNodesChange: OnNodesChange = changes => {
-    const selection = changes.find(change => change.type === 'select' && change.selected)
+    const selection = changes.find(change => change.type === 'select' && change.selected && change.id !== 'scope')
     if (!linking && selection?.type === 'select' && selection.id !== selected) select(endpointId(selection.id))
     const moves = changes.filter(change => change.type === 'position' && change.position)
     if (!busy && !readonly && !pending && moves.length) {
@@ -357,11 +384,13 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
       deleteKeyCode={null} colorMode={computed} proOptions={{ hideAttribution: true }}
       nodesDraggable={canMove && !linking && !draft} nodesConnectable={canLink && !linking}
       onNodesChange={onNodesChange}
-      onEdgeMouseEnter={hoverEdges} onEdgeMouseMove={hoverEdges} onEdgeMouseLeave={() => setHoveredEdges(undefined)}
-      onEdgeClick={(_, edge) => selectEdge?.(edge.id)} onNodeClick={(_, node) => chooseEndpoint(endpointId(node.id))}
+      onEdgeMouseEnter={hoverEdges} onEdgeMouseMove={hoverEdges} onEdgeMouseLeave={() => setHoveredEdge(null)}
+      onEdgeClick={(_, edge) => selectEdge?.(edge.id)} onNodeClick={(_, node) => { if (node.type !== 'scope') chooseEndpoint(endpointId(node.id)) }}
+      onNodeMouseEnter={(_, node) => { if (node.type === 'component') setLinkedHover(node.id) }}
+      onNodeMouseLeave={() => setLinkedHover(null)}
       onNodeDoubleClick={(_, node) => { if (!linking && node.type === 'component' && node.data.childCount) toggleExpanded(node.id) }}
       onNodeDragStop={(_, node) => {
-        if (!canMove || linking || draft) return
+        if (!canMove || linking || draft || node.type === 'scope') return
         if (node.type === 'component') void save(node.id, node.position)
         if (node.type === 'block') {
           const origin = graph.blockOrigins.get(node.id)
@@ -369,7 +398,7 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
         }
       }}
       onNodeContextMenu={(event, node) => {
-        if (node.type === 'block' || linking || draft) return
+        if (node.type === 'block' || node.type === 'scope' || linking || draft) return
         event.preventDefault()
         setMenu({ id: node.id, x: event.clientX, y: event.clientY })
       }}
@@ -389,7 +418,7 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
           },
         })
       }} ariaLabelConfig={zoomLabels}>
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1}
+      <Background variant={BackgroundVariant.Dots} gap={22} size={1.6}
         color="var(--fv-grid)" />
       <CanvasMiniMap inspectorOpen={inspectorOpen} />
       {linking && <Panel position="top-left" className="canvas-hint">
@@ -435,7 +464,7 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
       <Button size="compact-sm" onClick={() => void save(pending.id, pending.point, pending.origin)}>Сохранить позицию</Button>
       <Button size="compact-sm" variant="subtle" onClick={() => discard(pending.id)}>Отменить перемещение</Button>
     </Group>}
-    {menu && menuNode && menuNode.type !== 'block' && <Menu opened withinPortal position="bottom-start" offset={2}
+    {menu && menuNode && <Menu opened withinPortal position="bottom-start" offset={2}
       floatingStrategy="fixed" returnFocus={false} onChange={opened => {
         if (!opened) { menu.trigger?.focus({ preventScroll: true }); setMenu(undefined) }
       }}>

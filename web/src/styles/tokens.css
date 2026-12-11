@@ -27,8 +27,9 @@
   --fv-node: var(--fv-surface);
   --fv-node-border: var(--fv-line-strong);
   --fv-canvas: var(--fv-bg);
-  --fv-grid: #D2D9DE;
+  --fv-grid: rgba(27, 58, 156, .34);
   --fv-edge: #545C66;
+  --fv-edge-lit: #1B3A9C;
 
   --fv-status-active: #28753D;
   --fv-status-active-bg: color-mix(in srgb, var(--fv-status-active) 12%, transparent);
@@ -45,7 +46,14 @@
   --fv-shadow-sm: none;
   --fv-shadow: 0 10px 30px rgba(18, 32, 51, .12);
   --fv-ring: 0 0 0 1px var(--fv-accent);
+  --fv-shadow-card: 0 6px 16px rgba(10, 20, 35, .14);
   --fv-topbar: 44px;
+
+  /* Motion: short, linear-ish entries; nothing bounces in an architecture editor. */
+  --fv-dur-1: 120ms;
+  --fv-dur-2: 200ms;
+  --fv-dur-3: 280ms;
+  --fv-ease: cubic-bezier(.22, .61, .36, 1);
 
   --fv-font: Inter, "IBM Plex Sans Variable", "Segoe UI", sans-serif;
   --fv-font-display: "Inter Tight", var(--fv-font);
@@ -80,8 +88,9 @@
   --fv-node: var(--fv-surface);
   --fv-node-border: var(--fv-line-strong);
   --fv-canvas: var(--fv-bg);
-  --fv-grid: rgba(150,170,190,.13);
+  --fv-grid: rgba(110, 155, 255, .30);
   --fv-edge: #545C66;
+  --fv-edge-lit: #8FB0FF;
 
   --fv-status-active: #69B879;
   --fv-status-active-bg: color-mix(in srgb, var(--fv-status-active) 12%, transparent);
@@ -94,5 +103,6 @@
 
   --fv-shadow-sm: none;
   --fv-shadow: 0 16px 40px rgba(0, 0, 0, .45);
+  --fv-shadow-card: 0 8px 20px rgba(0, 0, 0, .55);
   --fv-ring: 0 0 0 1px var(--fv-accent);
 }

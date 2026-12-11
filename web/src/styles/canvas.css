@@ -104,6 +104,18 @@
   border: 1px solid var(--fv-node-border);
   border-radius: var(--fv-radius-sm);
   background: var(--fv-node);
+  transition: transform var(--fv-dur-1) var(--fv-ease),
+    border-color var(--fv-dur-1) var(--fv-ease),
+    box-shadow var(--fv-dur-2) var(--fv-ease),
+    background var(--fv-dur-2) var(--fv-ease);
+  /* backwards, не both: после появления анимация не должна держать opacity:1
+     и перебивать приглушение несвязанных карточек при наведении. */
+  animation: fv-card-in var(--fv-dur-3) var(--fv-ease) backwards;
+  animation-delay: calc(min(var(--fv-i, 0), 8) * 16ms);
+}
+@keyframes fv-card-in {
+  from { opacity: 0; transform: translateY(4px) scale(.995); }
+  to { opacity: 1; transform: none; }
 }
 .map-node::before {
   content: '';
@@ -114,11 +126,18 @@
 }
 .map-node[data-status='Deprecated'] { opacity: .8; }
 .map-node[data-status='Deprecated']::before { border-left-style: dashed; }
-.react-flow__node-component:hover .map-node { border-color: color-mix(in srgb, var(--fv-line-strong), var(--fv-text-soft) 32%); }
+.react-flow__node-component:hover .map-node {
+  border-color: color-mix(in srgb, var(--fv-line-strong), var(--fv-text-soft) 32%);
+  background: color-mix(in srgb, var(--fv-node) 88%, var(--fv-surface-2));
+  box-shadow: var(--fv-shadow-card);
+  transform: translateY(-1px);
+}
 .react-flow__node-component.selected .map-node {
   border-color: var(--fv-accent);
-  box-shadow: var(--fv-ring);
+  box-shadow: var(--fv-ring), var(--fv-shadow-card);
+  transform: translateY(-1px);
 }
+.react-flow__node-component.dragging .map-node { transform: none; box-shadow: var(--fv-shadow); cursor: grabbing; }
 .react-flow__node:focus-visible :is(.map-node, .content-node) {
   outline: 2px solid var(--fv-accent);
   outline-offset: 1px;
@@ -173,8 +192,12 @@
   color: var(--fv-text-soft);
   font: 9px var(--fv-mono);
 }
-.map-node-status { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--fv-text-soft); }
-.fv-status-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--fv-status-active); }
+.map-node-status { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: 10px; font-weight: 550; color: var(--fv-text-soft); white-space: nowrap; }
+.map-node-status[data-status='Active'] { color: color-mix(in srgb, var(--fv-status-active) 82%, var(--fv-text-soft)); }
+.map-node-status[data-status='Planned'] { color: color-mix(in srgb, var(--fv-status-planned) 82%, var(--fv-text-soft)); }
+.map-node-status[data-status='Deprecated'] { color: color-mix(in srgb, var(--fv-status-deprecated) 82%, var(--fv-text-soft)); }
+.map-node-status[data-status='Removed'] { color: color-mix(in srgb, var(--fv-status-removed) 82%, var(--fv-text-soft)); }
+.fv-status-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--fv-status-active); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fv-status-active) 30%, transparent); }
 [data-status='Deprecated'] > .fv-status-dot { background: var(--fv-status-deprecated); }
 [data-status='Planned'] > .fv-status-dot { background: var(--fv-status-planned); }
 [data-status='Removed'] > .fv-status-dot { background: var(--fv-status-removed); }
@@ -186,6 +209,51 @@
 
 /* Cards stay above the block's drag surface and handle their own interactions. */
 .react-flow__node-block { pointer-events: none !important; z-index: 0 !important; }
+/* Boundary of the map's focus element: behind the cards, never interactive. */
+.react-flow__node-scope { pointer-events: none !important; z-index: 0 !important; }
+.scope-zone {
+  position: absolute;
+  inset: 0;
+  animation: fv-fade-in var(--fv-dur-3) var(--fv-ease) both;
+  border: 1.5px dashed color-mix(in srgb, var(--fv-accent) 72%, var(--fv-line));
+  border-radius: calc(var(--fv-radius) + 6px);
+  background: color-mix(in srgb, var(--fv-accent) 4%, transparent);
+  pointer-events: none;
+}
+.scope-zone-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  color: var(--fv-muted);
+  font-size: 11.5px;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+.scope-zone-label svg { flex: none; color: var(--fv-accent); }
+.scope-zone-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fv-text);
+  font-weight: 600;
+}
+.scope-zone-level { flex: none; color: var(--fv-muted); }
+.scope-zone-count {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fv-accent) 12%, transparent);
+  color: var(--fv-text-soft);
+  letter-spacing: 0;
+}
 .block-zone {
   position: absolute;
   inset: 0;
@@ -310,10 +378,24 @@
 }
 
 /* Edges */
+/* Связи пересоздаются при каждом пересчёте графа, поэтому у них только переходы, без анимаций появления. */
 .react-flow__edge .flow-edge { stroke: var(--fv-edge); stroke-width: 1; transition: stroke .15s, opacity .15s; }
+@keyframes fv-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .react-flow__edge:hover .flow-edge { stroke: var(--fv-accent); stroke-width: 1.5; }
 .react-flow__edge .flow-edge.is-active { stroke: var(--fv-accent); stroke-width: 1.5; }
 .react-flow__edge.is-dimmed { opacity: .28; }
+.flow-edge.is-lit { stroke: var(--fv-edge-lit); stroke-width: 2.2; }
+/* Фокус на связях наведённой карточки: остальные гаснут, чтобы подсветка читалась на плотной карте. */
+.flow-edge.is-faded { opacity: .16; }
+/* Карточка в фокусе — в том числе когда курсор в дереве или обзоре, а не на холсте. */
+.map-node.is-linked-card { border-color: var(--fv-edge-lit); box-shadow: var(--fv-ring), var(--fv-shadow-card); }
+.flow-edge.is-lit { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--fv-edge-lit) 70%, transparent)); }
+.edge-label.is-faded { opacity: .2; }
+/* Наведённая связь важнее любого приглушения — иначе её подпись гаснет под курсором. */
+.flow-edge.is-hovered, .edge-label.is-hovered { opacity: 1; }
+/* Фокус на наведённой карточке: соседи остаются, остальное гаснет. */
+.map-node.is-hover-dim { opacity: .34; transition: opacity var(--fv-dur-2) var(--fv-ease); }
+.react-flow__node-component { transition: opacity var(--fv-dur-2) var(--fv-ease); }
 .react-flow__edge.animated .flow-edge { stroke-dasharray: 6 4; animation: fv-dash 1s linear infinite; }
 @keyframes fv-dash { to { stroke-dashoffset: -10; } }
 
@@ -467,3 +549,47 @@
 .stage:not(.is-sidebar-closed) .canvas-hint { margin-left: 332px; }
 .react-flow__node-component .port, .react-flow__node-content .port { opacity: 0; }
 .react-flow__node:hover .port.connectable, .react-flow__node:focus-within .port.connectable, .is-linking .port.connectable { opacity: 1; }
+
+/* Вход на карту: смена диаграммы не «перещёлкивает» холст, а проявляет его. */
+.canvas { animation: fv-canvas-in var(--fv-dur-3) var(--fv-ease) both; }
+
+@keyframes fv-canvas-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Скелетон, пока карта грузится: держит габариты будущих карточек. */
+.canvas-skeleton {
+  position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: center;
+  gap: 18px; padding: 64px 40px 56px;
+  background: color-mix(in srgb, var(--fv-surface) 72%, transparent);
+}
+
+.skeleton-card {
+  height: 72px; border-radius: 10px; border: 1px solid var(--fv-line-strong);
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--fv-line-strong) 55%, transparent) 50%, transparent 100%);
+  background-size: 220% 100%; background-repeat: no-repeat;
+  background-color: color-mix(in srgb, var(--fv-surface-3) 85%, var(--fv-text) 6%);
+  animation: fv-shimmer 1.15s linear infinite;
+}
+
+.skeleton-card:nth-child(2n) { height: 60px; }
+.skeleton-card:nth-child(3n) { height: 86px; }
+.skeleton-card:nth-child(4) { grid-column: span 2; }
+
+@keyframes fv-shimmer {
+  from { background-position: 140% 0; }
+  to { background-position: -60% 0; }
+}
+
+/* Подтверждение сохранения: короткий акцентный контур по краю холста. */
+.stage.is-saved .canvas-panel::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  animation: fv-saved 900ms var(--fv-ease) both;
+}
+
+@keyframes fv-saved {
+  0% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fv-edge-lit) 60%, transparent); }
+  100% { box-shadow: inset 0 0 0 2px transparent; }
+}

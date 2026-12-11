@@ -71,6 +71,9 @@ export default function Workspace({ route, navigate }: Props) {
   const [error, setError] = useState<ApiError>()
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  // Обратная связь сохранения: «Сохранение…» на время запроса, «Сохранено» коротким подтверждением.
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const saveTimer = useRef<number>(undefined)
   const [expanded, setExpanded] = useState<Set<string>>(() => readExpanded(expandedKey))
   const [sliceSelection, setSliceSelection] = useState<{ key: string; groupId: string }>()
   const [tagCatalogOpen, setTagCatalogOpen] = useState(false)
@@ -178,13 +181,17 @@ export default function Workspace({ route, navigate }: Props) {
     inFlight.current = true
     setBusy(true)
     setError(undefined)
+    window.clearTimeout(saveTimer.current)
+    setSaveState('saving')
     let result: T | undefined
+    let failed = false
     try {
       const params = new URLSearchParams(query)
       if (method === 'DELETE') params.set('revision', String(data.tree.revision))
       result = await api<T>(base + path + (params.size ? '?' + params : ''),
         method, method === 'DELETE' ? undefined : { ...fields, revision: data.tree.revision })
     } catch (cause) {
+      failed = true
       if (currentKey.current === key) showError(cause)
     }
     if (result !== undefined && currentKey.current === key) {
@@ -192,6 +199,8 @@ export default function Workspace({ route, navigate }: Props) {
     }
     inFlight.current = false
     setBusy(false)
+    setSaveState(failed ? 'failed' : 'saved')
+    saveTimer.current = window.setTimeout(() => setSaveState('idle'), failed ? 2600 : 1800)
     return (currentKey.current === key ? result : undefined)
   }
 
@@ -507,6 +516,9 @@ export default function Workspace({ route, navigate }: Props) {
       </div>
 
       <div className="topbar-actions">
+        {saveState !== 'idle' && <span className={'save-state is-' + saveState} role="status" aria-live="polite">
+          <i />{saveState === 'saving' ? 'Сохранение…' : saveState === 'saved' ? 'Сохранено' : 'Не сохранено'}
+        </span>}
         {data && <span className={'status-pill' + (version || proposal ? ' is-version' : '')}>
           <i />{versionName}
         </span>}
@@ -536,7 +548,8 @@ export default function Workspace({ route, navigate }: Props) {
       }}>Обновить данные</Button>
     </Alert>}
 
-    <div className={'stage' + (sidebarOpen ? '' : ' is-sidebar-closed') + (inspectorOpen ? '' : ' is-inspector-closed')}>
+    <div className={'stage' + (sidebarOpen ? '' : ' is-sidebar-closed') + (inspectorOpen ? '' : ' is-inspector-closed')
+      + (saveState === 'saved' ? ' is-saved' : '')}>
       {data
         ? <ModelSidebar tree={data.tree} blocks={blocks} readonly={readonly} busy={busy} selected={selected}
           currentDiagram={diagram} onSelect={select} onOpenMap={id => openMap(id)}
@@ -576,7 +589,10 @@ export default function Workspace({ route, navigate }: Props) {
                 </button>)}
             </span>}
         </div>
-        {loading && !data ? <div className="empty"><span className="loader-orbit" aria-label="Загрузка карты" /></div>
+        {loading && <div className="canvas-skeleton" aria-busy="true" aria-label="Загрузка карты">
+          {Array.from({ length: 9 }, (_, index) => <span key={index} className="skeleton-card" />)}
+        </div>}
+        {loading ? null
           : view ? <MapCanvas key={key} view={view} components={data.tree.components} blocks={blocks} diagrams={data.tree.diagrams}
             selected={selected} activeStep={activeStep} readonly={readonly} busy={busy} expanded={expanded} focusRequest={focusRequest}
             inspectorOpen={inspectorOpen}

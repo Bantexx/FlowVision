@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
+import { useHoveredEdge, useLinkedHover } from '../hoverLink'
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useStore, Position, type Edge, type EdgeProps } from '@xyflow/react'
 import type { BlockFrame, Point, RelationshipProtocol, RelationshipShape, RelationshipStyle } from '../../../shared/api/types'
 import { protocolLabel } from '../../../shared/ui/protocolMeta'
@@ -10,6 +11,8 @@ import { LabelLayout } from './labelLayout'
 
 export type FlowEdgeData = {
   label: string
+  sourceId?: string
+  targetId?: string
   protocol?: RelationshipProtocol
   active: boolean
   dimmed?: boolean
@@ -59,6 +62,11 @@ function positionAlong(path: SVGPathElement, length: number, fraction: number, o
 
 export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data,
   markerStart, markerEnd, style }: EdgeProps<Edge<FlowEdgeData>>) {
+  const hoveredEdge = useHoveredEdge()
+  const edgeHovered = hoveredEdge === id
+  const hoveredNode = useLinkedHover()
+  const lit = Boolean(hoveredNode) && (data?.sourceId === hoveredNode || data?.targetId === hoveredNode)
+  const faded = Boolean(hoveredNode) && !lit
   const zoom = useStore(state => state.transform[2])
   const cards = useStore(canvasCardBounds, sameBounds)
   const layout = useContext(LabelLayout)
@@ -101,7 +109,7 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
   const fullLabel = [protocol.trim(), data?.label?.trim()].filter(Boolean).join(' · ')
   const characters = Array.from(fullLabel)
   const shortLabel = characters.length > 24 ? characters.slice(0, 23).join('').trimEnd() + '…' : fullLabel
-  const revealed = Boolean(selected || data?.hovered || labelPreview)
+  const revealed = Boolean(selected || edgeHovered || labelPreview)
   useLayoutEffect(() => {
     const svg = metric.current
     const button = labelButton.current
@@ -162,8 +170,8 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
   }, [id, layout, path, labelFraction, labelOffset, preserveLegacyLabel, old.x, old.y, labelPreview, cards, zoom, fullLabel, revealed, data?.saveStyle])
 
   const point = placement?.point ?? { x: midX, y: midY }
-  const labelClass = 'edge-label' + (data?.active || selected ? ' is-active' : '')
-    + (data?.dimmed ? ' is-dimmed' : '') + (data?.hovered ? ' is-hovered' : '')
+  const labelClass = 'edge-label' + (data?.active || selected ? ' is-active' : '') + (lit ? ' is-lit' : '') + (faded ? ' is-faded' : '')
+    + (data?.dimmed ? ' is-dimmed' : '') + (edgeHovered ? ' is-hovered' : '')
   const translate = (point: Point) => ({ transform: `translate(-50%, -50%) translate(${point.x}px,${point.y}px)` })
   const label = <>{data?.slice && <SliceSwatch value={data.slice} />}
     {shortLabel}
@@ -215,7 +223,7 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
     <path ref={metric} d={path} fill="none" stroke="none" aria-hidden="true"
       data-label-fraction={placement?.fraction} data-label-collision={placement?.collision} data-label-offset={placement?.offset} />
     <BaseEdge id={id} path={path} markerStart={markerStart} markerEnd={markerEnd} style={edgeStyle} interactionWidth={28}
-      className={data?.active || selected ? 'flow-edge is-active' : 'flow-edge'} />
+      className={'flow-edge' + (data?.active || selected ? ' is-active' : '') + (lit ? ' is-lit' : '') + (faded ? ' is-faded' : '') + (edgeHovered ? ' is-hovered' : '')} />
     <EdgeLabelRenderer>
       {fullLabel && (data?.saveStyle
         ? <GeometryHandle ref={labelButton} label={'Переместить подпись: ' + data.label} title={fullLabel} className={labelClass}

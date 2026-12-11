@@ -201,4 +201,33 @@ describe('toGraph', () => {
     expect(calls.edges.map(edge => edge.id)).toEqual(['grpc'])
     expect(calls.edges[0].data).toMatchObject({ label: 'Search', protocol: 'Grpc' })
   })
+
+  it('frames the focus element so its own cards stay inside the boundary', () => {
+    const components: Component[] = [
+      { id: 'crag', name: 'CRAG', description: '', parentId: null, kind: 'Service', status: 'Active', blockId: null, c4Type: 'System' },
+      { id: 'api', name: 'Backend API', description: '', parentId: 'crag', kind: 'Service', status: 'Active', blockId: null, c4Type: 'Application' },
+      { id: 'keycloak', name: 'Keycloak', description: '', parentId: null, kind: 'Service', status: 'Active', blockId: null, c4Type: 'System' },
+    ]
+    const view: DiagramView = {
+      ...base(),
+      diagram: { id: 'containers', name: 'Контейнеры', scopeId: 'crag', viewKind: 'Containers' },
+      // Сервер отдаёт в карте только размещённые карточки; фокус приходит из полного дерева проекта.
+      components: components.filter(component => component.id !== 'crag'),
+      placements: [{ componentId: 'api', x: 100, y: 200 }, { componentId: 'keycloak', x: 600, y: 200 }],
+    }
+    const graph = toGraph({ view, components, selected: null, activeStep: null, expanded: new Set(), onToggle: () => {} })
+    const frame = graph.nodes[0]
+    expect(frame).toMatchObject({
+      id: 'scope', type: 'scope', selectable: false, focusable: false,
+      position: { x: 76, y: 152 },
+      width: 284, height: 176,
+      data: { name: 'CRAG', level: 'Контейнеры системы · L2', count: 1 },
+    })
+  })
+
+  it('draws no boundary on a map without a focus element', () => {
+    const view = { ...base(), placements: [{ componentId: 'a', x: 0, y: 0 }] }
+    const graph = toGraph({ view, components: [], selected: null, activeStep: null, expanded: new Set(), onToggle: () => {} })
+    expect(graph.nodes.some(node => node.type === 'scope')).toBe(false)
+  })
 })

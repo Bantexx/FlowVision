@@ -261,5 +261,18 @@ a { color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0s !important;
+  }
 }
+
+/* Pressing a control answers immediately, even when nothing else moves. */
+.mantine-Button-root, .icon-button, .chip-button, .overview-row, .child-row, .tree-label {
+  transition: background var(--fv-dur-1) var(--fv-ease), border-color var(--fv-dur-1) var(--fv-ease),
+    color var(--fv-dur-1) var(--fv-ease), transform var(--fv-dur-1) var(--fv-ease);
+}
+.mantine-Button-root:not(:disabled):active { transform: translateY(1px); }
