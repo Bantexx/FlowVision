@@ -43,6 +43,57 @@ public sealed class ApiTests(ITestOutputHelper output) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AccessFollowsTheAccountAndTheRequestedMap()
+    {
+        using var secured = factory.WithWebHostBuilder(b => b.UseSetting("Access:AdminPassword", "fixture-admin-password"));
+        using var admin = secured.CreateClient();
+        using var member = secured.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync("/api/projects")).StatusCode);
+        var actor = Id(await Post(admin, "/api/login", new { login = "admin", password = "fixture-admin-password" }));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/admin/users/" + actor, new
+        {
+            login = "admin", name = "Administrator", admin = false, enabled = true, grants = Array.Empty<object>()
+        })).StatusCode);
+        var projectId = Id(await Post(admin, "/api/projects", new { name = "Public" }));
+        await Post(admin, "/api/projects", new { name = "Private" });
+        var path = $"/api/projects/{projectId}";
+        var diagramId = Id(await Post(admin, path + "/diagrams", new { name = "One", revision = 0 }));
+        var other = Id(await Post(admin, path + "/diagrams", new { name = "Two", revision = 1 }));
+        object Account(string level, bool enabled = true, string? password = null) => new
+        {
+            login = "reader", name = "Reader", admin = false, enabled, password,
+            grants = new[] { new { projectId, diagramId, level } }
+        };
+        var id = Id(await Post(admin, "/api/admin/users", Account("Read", password: "fixture-user-password")));
+        await Post(member, "/api/login", new { login = "reader", password = "fixture-user-password" });
+        Assert.Single((await member.GetFromJsonAsync<JsonElement>("/api/projects")).EnumerateArray());
+        Assert.Single((await member.GetFromJsonAsync<JsonElement>(path)).GetProperty("diagrams").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/admin/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path + "/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path + "/model-context")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path + "/proposals")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync("/api/projects", new { name = "Blocked" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path + "/diagrams/" + other)).StatusCode);
+        var map = path + "/diagrams/" + diagramId;
+        var rename = new { name = "Renamed", revision = 2 };
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsJsonAsync(map, rename)).StatusCode);
+        var user = "/api/admin/users/" + id;
+        (await admin.PutAsJsonAsync(user, Account("Edit"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsJsonAsync(path + "/diagrams/" + other, rename)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync(path + "/components",
+            new { name = "Shared", diagramId, revision = 2 })).StatusCode);
+        (await member.PutAsJsonAsync(map, rename)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync(map + "?revision=3")).StatusCode);
+        (await admin.PutAsJsonAsync(user, Account("Delete"))).EnsureSuccessStatusCode();
+        (await member.DeleteAsync(map + "?revision=3")).EnsureSuccessStatusCode();
+        Assert.Empty((await member.GetFromJsonAsync<JsonElement>("/api/projects")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path)).StatusCode);
+        (await admin.PutAsJsonAsync(user, new { login = "reader", name = "Reader", enabled = false,
+            admin = false, grants = Array.Empty<object>() })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync(path)).StatusCode);
+    }
+
+    [Fact]
     public async Task MapRemainsReadableAndIsScopedToItsProject()
     {
         using var http = factory.CreateClient();

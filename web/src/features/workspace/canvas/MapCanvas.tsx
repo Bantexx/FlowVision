@@ -7,7 +7,8 @@ import {
 } from '@xyflow/react'
 import type { Block, BlockFrame, Component, Diagram, DiagramView, Point, RelationshipProtocol, RelationshipStyle, Size } from '../../../shared/api/types'
 import { Icon } from '../../../shared/ui/icons'
-import { kindMeta } from '../../../shared/ui/componentMeta'
+import { DeleteAction } from '../../../shared/access'
+import { componentVisual } from '../../../shared/ui/componentMeta'
 import { relationshipProtocols } from '../../../shared/ui/protocolMeta'
 import { BlockNode } from './BlockNode'
 import { ComponentNode } from './ComponentNode'
@@ -35,13 +36,14 @@ const zoomLabels = {
 }
 
 type CanvasInstance = ReactFlowInstance<AnyFlowNode, Edge<FlowEdgeData>>
-export type CanvasControls = Pick<CanvasInstance, 'fitView' | 'getZoom' | 'zoomIn' | 'zoomOut'>
+export type CanvasControls = Pick<CanvasInstance, 'fitView' | 'getZoom' | 'zoomIn' | 'zoomOut'> & { startConnection: (source: string) => void }
 
 function CanvasMiniMap({ inspectorOpen }: { inspectorOpen: boolean }) {
   const width = 120
   const height = 78
-  const bottom = 40 // 30 px footer + 10 px gap
-  const inset = inspectorOpen ? 288 : 10
+  const bottom = 58
+  const widthOfCanvas = useStore(state => state.width)
+  const inset = inspectorOpen ? Math.min(326, Math.max(276, widthOfCanvas * .2)) + 26 : 14
   const right = useStore(state => {
     if (state.width < 1280) return inset
     const [panX, panY, zoom] = state.transform
@@ -61,7 +63,7 @@ function CanvasMiniMap({ inspectorOpen }: { inspectorOpen: boolean }) {
   return <MiniMap<AnyFlowNode> position="bottom-right"
     style={{ width, height, marginBottom: bottom, marginRight: right }}
     pannable zoomable ariaLabel="Мини-карта"
-    nodeColor={node => 'component' in node.data ? kindMeta(node.data.component.kind).color : 'var(--fv-line)'}
+    nodeColor={node => 'component' in node.data ? componentVisual(node.data.component).color : 'var(--fv-line)'}
     nodeStrokeColor="var(--fv-surface)" maskColor="color-mix(in srgb, var(--fv-bg) 45%, transparent)"
     maskStrokeColor="var(--fv-text-soft)" />
 }
@@ -83,6 +85,7 @@ type Props = {
   initialViewport?: Viewport
   initialViewportManual?: boolean
   inspectorOpen: boolean
+  sidebarOpen?: boolean
   onReady?: (instance: CanvasControls) => void
   onViewport?: (viewport: Viewport, manual: boolean) => void
   focusRequest?: { componentId?: string }
@@ -101,7 +104,7 @@ type Props = {
   removeCard: (component: Component) => void
 }
 
-export function MapCanvas({ view, components, blocks, diagrams, selected, activeStep, readonly, busy, expanded, protocolFilter = 'All', focusRequest, slice, showStatuses, technologyNames, initialViewport, initialViewportManual, inspectorOpen, onViewport, onReady,
+export function MapCanvas({ view, components, blocks, diagrams, selected, activeStep, readonly, busy, expanded, protocolFilter = 'All', focusRequest, slice, showStatuses, technologyNames, initialViewport, initialViewportManual, inspectorOpen, sidebarOpen, onViewport, onReady,
   toggleExpanded, collapseAll, select, createEdge, position, moveBlock, resizeBlock, styleEdge, selectEdge, selectedEdge, openMap, openDetail, removeCard }: Props) {
   const computed = useComputedColorScheme('light', { getInitialValueInEffect: false })
   const accent = computed === 'dark' ? '#2F5BD8' : '#1B3A9C'
@@ -111,7 +114,6 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
   const [instance, setInstance] = useState<CanvasInstance>()
   const [labelLayout] = useState(createLabelLayout)
   const canvasRef = useRef<HTMLDivElement>(null)
-  const wasInspectorOpen = useRef(false)
   const initial = useRef(initialViewport)
   const manualViewport = useRef(initialViewportManual ?? false)
   const fitInput = useRef<{ count: number; request?: typeof focusRequest }>(undefined)
@@ -212,16 +214,17 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
   const fitViewport = useCallback((flow: CanvasInstance) => {
     const canvas = canvasRef.current?.getBoundingClientRect()
     if (!canvas) return undefined
-    const panel = canvas.width > 760
-      ? canvasRef.current?.closest('.stage:not(.is-inspector-closed)')?.querySelector('.inspector')
-      : undefined
-    const footer = canvasRef.current?.closest('.workspace')?.querySelector('.workspace-footer')
-    const width = Math.min(canvas.right, panel?.getBoundingClientRect().left ?? canvas.right) - canvas.left
-    const height = Math.min(canvas.bottom, footer?.getBoundingClientRect().top ?? canvas.bottom) - canvas.top
+    const stage = canvasRef.current?.closest('.stage')
+    const inspector = stage?.matches(':not(.is-inspector-closed)') ? stage.querySelector('.inspector')?.getBoundingClientRect() : undefined
+    const sidebar = stage?.matches(':not(.is-sidebar-closed)') ? stage.querySelector('.sidebar')?.getBoundingClientRect() : undefined
+    const left = canvas.width > 760 && sidebar ? sidebar.right - canvas.left + 12 : 0
+    const width = (canvas.width > 760 && inspector ? inspector.left - canvas.left : canvas.width) - left
+    const height = inspector && canvas.width <= 760 ? inspector.top - canvas.top - 12 : canvas.height - 55
     const bounds = flow.getNodesBounds(flow.getNodes().filter(node => !node.hidden))
     if (width <= 0 || height <= 0 || !bounds.width || !bounds.height) return undefined
     // React Flow's fit calculation, using the unobstructed area rather than the full viewport.
-    return getViewportForBounds(bounds, width, height, canvas.width <= 760 ? 0.62 : 0.12, 1, 0.12)
+    const viewport = getViewportForBounds(bounds, width, height, 0.12, 1, 0.12)
+    return { ...viewport, x: viewport.x + left }
   }, [])
 
   const fitCanvas = useCallback((flow: CanvasInstance, duration = 0) => {
@@ -244,9 +247,8 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
 
   useEffect(() => {
     if (!instance || !canvasRef.current) return
-    if (!manualViewport.current && (inspectorOpen || wasInspectorOpen.current)) void fitCanvas(instance)
-    wasInspectorOpen.current = inspectorOpen
-  }, [instance, inspectorOpen, fitCanvas])
+    if (!manualViewport.current) void fitCanvas(instance)
+  }, [instance, inspectorOpen, sidebarOpen, fitCanvas])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -409,6 +411,7 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
         setInstance(value)
         onReady?.({
           getZoom: value.getZoom,
+          startConnection: setLinkSource,
           zoomIn: options => { manualViewport.current = true; return value.zoomIn(options) },
           zoomOut: options => { manualViewport.current = true; return value.zoomOut(options) },
           fitView: options => {
@@ -457,7 +460,7 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
     {!graph.nodes.length && <div className="canvas-empty">
       <span className="canvas-empty-icon"><Icon name="map" size={25} /></span>
       <Title order={2}>На карте пока нет карточек</Title>
-      <Text>{readonly ? 'Эта версия содержит пустую карту.' : 'Добавьте компонент или разместите существующий из дерева компонентов.'}</Text>
+      <Text>{readonly ? 'На этой карте нет размещённых компонентов.' : 'Добавьте компонент или разместите существующий из дерева компонентов.'}</Text>
     </div>}
     {pending && !busy && <Group className="pending" gap="xs">
       <span className="pending-label">Позиция изменена</span>
@@ -488,8 +491,8 @@ export function MapCanvas({ view, components, blocks, diagrams, selected, active
           <Menu.Divider />
           <Menu.Item disabled={!canLink || graph.nodes.length < 2} leftSection={<Icon name="link" />}
             onClick={() => setLinkSource(menuNode.id)}>Соединить с…</Menu.Item>
-          {menuNode.type === 'component' && <Menu.Item disabled={!canMove} color="red" leftSection={<Icon name="trash" />}
-            onClick={() => removeCard(menuNode.data.component)}>Снять с карты</Menu.Item>}
+          {menuNode.type === 'component' && <DeleteAction><Menu.Item disabled={!canMove} color="red" leftSection={<Icon name="trash" />}
+            onClick={() => removeCard(menuNode.data.component)}>Снять с карты</Menu.Item></DeleteAction>}
         </>}
       </Menu.Dropdown>
     </Menu>}

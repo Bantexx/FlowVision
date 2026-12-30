@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Group, NativeSelect, NumberInput, Text, TextInput } from '@mantine/core'
+import { levelFor, useSession } from '../../../shared/access'
 import { api } from '../../../shared/api/client'
 import type { Diagram, DiagramView, Relationship, RelationshipDirection, RelationshipProtocol, RelationshipShape,
   RelationshipStyle, Tree } from '../../../shared/api/types'
@@ -14,17 +15,19 @@ const directions = { Forward: 'A → B', Bidirectional: 'A ↔ B', Undirected: '
 const shapes = { Curve: 'Кривая', Straight: 'Прямая', Orthogonal: 'Под прямым углом' } as const
 const previews = { Curve: 'M 2,13 C 12,13 13,3 24,3', Straight: 'M 2,13 L 24,3', Orthogonal: 'M 2,13 H 13 V 3 H 24' } as const
 
-export function RelationshipProfile({ item, project, tree, view, contextQuery, readonly, busy, write, close }: {
+export function RelationshipProfile({ item, project, tree, view, contextQuery, readonly, mapReadonly = readonly, busy, write, close }: {
   item: Relationship
   project: string
   tree: Tree
   view: DiagramView | null
   contextQuery: string
   readonly: boolean
+  mapReadonly?: boolean
   busy: boolean
   write: Write
   close: () => void
 }) {
+  const shared = levelFor(useSession().user, project)
   const [name, setName] = useState(item.name)
   const [protocol, setProtocol] = useState(item.protocol)
   const [direction, setDirection] = useState(item.direction ?? 'Forward')
@@ -37,12 +40,13 @@ export function RelationshipProfile({ item, project, tree, view, contextQuery, r
     ?? defaultRelationshipStyle(view?.diagram.viewKind ? 'Curve' : 'Legacy')
 
   useEffect(() => {
+    if (!shared) return
     const controller = new AbortController()
     setUsage(undefined)
     void api<{ flows: string[]; diagrams: Diagram[] }>('/' + project + path + '/usage' + contextQuery, 'GET', undefined, controller.signal)
       .then(setUsage).catch(() => {})
     return () => controller.abort()
-  }, [project, path, contextQuery, tree.revision])
+  }, [project, path, contextQuery, tree.revision, shared])
 
   async function save(reverse = false, confirmFlows = false) {
     if (!confirmFlows && (reverse || direction !== (item.direction ?? 'Forward')) && usage?.flows.length) {
@@ -87,7 +91,7 @@ export function RelationshipProfile({ item, project, tree, view, contextQuery, r
         <Button size="xs" variant="subtle" onClick={() => setConfirmReverse(undefined)}>Отмена</Button>
       </div>}
     </form>}
-    {view?.relationships.some(link => link.id === item.id) && !readonly && <section className="inspector-block">
+    {view?.relationships.some(link => link.id === item.id) && !mapReadonly && <section className="inspector-block">
       <h3>На этой карте</h3>
       <Group gap="xs">
         {Object.entries(shapes).map(([shape, label]) => <Button key={shape} size="compact-xs"

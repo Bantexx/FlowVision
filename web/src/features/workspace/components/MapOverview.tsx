@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { DiagramView, Flow, Tree } from '../../../shared/api/types'
 import { Icon } from '../../../shared/ui/icons'
 import { c4ViewLabel } from '../../../shared/ui/c4Meta'
-import { kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
+import { componentVisual, statusMeta } from '../../../shared/ui/componentMeta'
 import { plural } from '../../../shared/ui/format'
 import { setLinkedHover, useLinkedHover } from '../hoverLink'
 
@@ -37,7 +37,7 @@ export function MapOverview({ view, tree, scopeName, onSelect, onOpenFlows, disp
     <section className="inspector-block">
       <div className="block-head"><h3><Icon name="cube" size={14} /> На карте</h3><span className="muted small">{placed}</span></div>
       <div className="overview-list">{view.components.map(component => {
-        const kind = kindMeta(component.kind)
+        const kind = componentVisual(component)
         return <button key={component.id} type="button"
           className={'overview-row' + (hovered === component.id ? ' is-linked' : '')}
           onMouseEnter={() => setLinkedHover(component.id)} onMouseLeave={() => setLinkedHover(null)}

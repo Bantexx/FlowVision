@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { Anchor, Button, Menu, TextInput } from '@mantine/core'
 import type { Block, Component, Diagram, Tree } from '../../../shared/api/types'
 import { c4ViewLabel, componentPath } from '../../../shared/ui/c4Meta'
-import { kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
+import { componentVisual, statusMeta } from '../../../shared/ui/componentMeta'
 import { Icon } from '../../../shared/ui/icons'
+import { DeleteAction } from '../../../shared/access'
 import { setLinkedHover, useLinkedHover } from '../hoverLink'
 
 type Props = {
@@ -120,8 +121,8 @@ export function ModelSidebar({ tree, blocks, readonly, busy, selected, currentDi
               {!readonly && <span className="block-actions">
                 <button type="button" className="icon-button is-small" aria-label={'Изменить блок: ' + block.name}
                   onClick={() => onEditBlock(block)}><Icon name="pencil" size={12} /></button>
-                <button type="button" className="icon-button is-small" aria-label={'Удалить блок: ' + block.name}
-                  onClick={() => onDeleteBlock(block)}><Icon name="trash" size={12} /></button>
+                <DeleteAction><button type="button" className="icon-button is-small" aria-label={'Удалить блок: ' + block.name}
+                  onClick={() => onDeleteBlock(block)}><Icon name="trash" size={12} /></button></DeleteAction>
               </span>}
             </div>
           })}</div>
@@ -153,7 +154,7 @@ export function ModelSidebar({ tree, blocks, readonly, busy, selected, currentDi
       <span className="sidebar-stat"><b>{tree.components.length}</b> компонентов</span>
       <span className="sidebar-stat"><b>{tree.diagrams.length}</b> карт</span>
       <span className={'status-pill' + (readonly ? ' is-version' : '')}>
-        <i />{readonly ? 'Версия' : 'Черновик'}
+        <i />{readonly ? 'Просмотр' : 'Черновик'}
       </span>
     </footer>
   </nav>
@@ -178,7 +179,7 @@ function ModelTree({ branches, parent, open, toggle, selected, select, details, 
     {items.map(component => {
       const children = branches.get(component.id)
       const expanded = open.has(component.id)
-      const kind = kindMeta(component.kind)
+      const kind = componentVisual(component)
       const status = statusMeta(component.status)
       const detail = details.get(component.id)
       return <li key={component.id}>

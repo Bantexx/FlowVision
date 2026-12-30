@@ -70,11 +70,27 @@ const aliases: Readonly<Record<string, string>> = {
   js: 'javascript', ts: 'typescript', kafka: 'apachekafka', k8s: 'kubernetes',
 }
 
-export function iconFor(name: string) {
-  const base = name.normalize('NFKC').split('/')[0].trim().toLowerCase().replace(/\s+v?\d[\d.]*.*$/, '')
+function lookupTechnology(name: string) {
+  const base = name.normalize('NFKC').split(/[/(]/)[0].trim().toLowerCase().replace(/\s+v?\d[\d.]*.*$/, '')
   const slug = base.replace(/[^a-z0-9]/g, '')
   const key = Object.hasOwn(aliases, slug) ? aliases[slug] : slug
   const entry = Object.hasOwn(registry, key) ? registry[key] : undefined
+  return { base, entry, key }
+}
+
+const storageLogos = new Set(['redis', 'postgresql', 'clickhouse', 'minio'])
+const queueLogos = new Set(['rabbitmq', 'apachekafka'])
+
+export function infrastructureLogo(names: readonly string[], kind: 'storage' | 'queue') {
+  const allowed = kind === 'storage' ? storageLogos : queueLogos
+  for (const name of names) {
+    const { key, entry } = lookupTechnology(name)
+    if (entry && allowed.has(key)) return { key, title: entry.title }
+  }
+}
+
+export function iconFor(name: string) {
+  const { base, entry } = lookupTechnology(name)
   const monogram = Array.from(base.replace(/[^\p{L}\p{N}]/gu, '')).slice(0, 2).join('').toUpperCase()
   return <span className="tech-icon" title={name} role="img" aria-label={name}>
     {entry?.d ? <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d={entry.d} /></svg>

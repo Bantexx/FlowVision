@@ -3,6 +3,7 @@ import { Button, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/c
 import { api } from '../../../shared/api/client'
 import type { Technology, TechnologyUse, TechnologyView, Tree } from '../../../shared/api/types'
 import { iconFor } from '../../../shared/ui/techIcons'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 
 export function TechnologyCatalog({ tree, contextQuery, readonly, busy, close, write, openUsage }: {
@@ -80,7 +81,7 @@ function TechnologyForm({ item, busy, submit, remove }: {
       <Button type="submit" size="xs" disabled={busy || !fields.name.trim() || !fields.category.trim()}>
         {item ? 'Сохранить технологию' : 'Добавить технологию'}
       </Button>
-      {item && <Button type="button" size="xs" variant="subtle" color="red" disabled={busy} onClick={remove}>Удалить</Button>}
+      {item && <DeleteAction><Button type="button" size="xs" variant="subtle" color="red" disabled={busy} onClick={remove}>Удалить</Button></DeleteAction>}
     </Group>
   </form>
 }

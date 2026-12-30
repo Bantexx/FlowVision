@@ -12,6 +12,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 builder.Services.AddProjectsModule();
+builder.Services.AddAccess();
 builder.Services.AddActualityModule<ProjectComponentReader>();
 
 var app = builder.Build();
@@ -28,8 +29,7 @@ app.UseModelExceptions();
 app.UseStatusCodePages();
 app.MapOpenApi();
 app.MapHealthEndpoints();
-app.MapProjectEndpoints();
-app.MapActualityModule();
+await app.UseAccess();
 app.Map("/api/{**path}", () => Results.Problem(statusCode: 404));
 
 if (Directory.Exists(app.Environment.WebRootPath))

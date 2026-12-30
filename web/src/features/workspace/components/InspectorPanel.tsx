@@ -1,10 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Button, Menu, Select, Text } from '@mantine/core'
+import { Button, Select, Text } from '@mantine/core'
 import type { Block, Component, Diagram, DiagramView, Placement, Relationship, Tree, Version } from '../../../shared/api/types'
+import { protocolLabel } from '../../../shared/ui/protocolMeta'
 import { c4TypeLabel } from '../../../shared/ui/c4Meta'
-import { kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
-import { CompactComponentSummary, c4Level } from './CompactComponentSummary'
+import { componentVisual, statusMeta } from '../../../shared/ui/componentMeta'
+import { CompactComponentSummary } from './CompactComponentSummary'
 import { Icon } from '../../../shared/ui/icons'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 import { ComponentInspector } from './ComponentInspector'
 import { CreationCard, type Creating } from './CreationCard'
@@ -45,6 +47,7 @@ type Props = {
   create: (event: FormEvent) => void
   busy: boolean
   readonly: boolean
+  mapReadonly?: boolean
   onEditBlock: (block: Block) => void
   onDeleteBlock: (block: Block) => void
   onDeleteComponent?: (component: Component) => void
@@ -76,35 +79,45 @@ export function InspectorPanel(props: Props) {
       }
     : detail ? () => props.openMap(detail.id) : undefined
 
-  const kind = component && kindMeta(component.kind)
-  const showComponentHeader = component && kind && tab === 'component'
+  const kind = component && componentVisual(component)
+  const links = component ? props.relationships.filter(link =>
+    link.sourceId === component.id || link.targetId === component.id) : []
+  const children = component ? props.tree.components.filter(item => item.parentId === component.id) : []
+  const sectionTabs = [
+    { value: 'component', label: 'Обзор' },
+    { value: component ? 'component-links' : 'relationships', label: 'Связи', count: component ? links.length : view?.relationships.length },
+    ...(component && component.c4Type !== 'Person' ? [{ value: 'contents', label: 'Состав', count: children.length }] : []),
+  ]
+  const componentTitle = tab !== 'history' && tab !== 'flows' ? component : undefined
+  const title = tab === 'history' ? 'История версий' : tab === 'flows' ? 'Потоки'
+    : block?.name ?? component?.name ?? view?.diagram.name ?? 'Проект'
   return <aside className="panel inspector" aria-label="Инспектор">
     <div className="inspector-shell">
       <header className="inspector-bar">
-        <span className="inspector-glyph" style={{ color: showComponentHeader ? kind.color : undefined }}>
-          <Icon name={block ? 'grid' : kind?.icon ?? 'map'} size={18} />
+        <span className="inspector-glyph" style={{ color: componentTitle ? kind?.color : undefined }}>
+          <Icon name={tab === 'history' ? 'history' : tab === 'flows' ? 'flow' : block ? 'grid' : kind?.icon ?? 'map'} size={18} />
         </span>
         <div className="inspector-heading">
-          <h2 className="inspector-context">{block?.name ?? component?.name ?? view?.diagram.name ?? 'Проект'}</h2>
-          {showComponentHeader && <div className="inspector-subtitle">
-            {component.c4Type ? c4TypeLabel[component.c4Type] : kind.label} · {statusMeta(component.status).short} · {c4Level(component.c4Type)}
+          <h2 className="inspector-context">{title}</h2>
+          {componentTitle && kind && <div className="inspector-subtitle">
+            <span>{componentTitle.c4Type ? c4TypeLabel[componentTitle.c4Type] : kind.label}</span>
+            <span className="map-node-status" data-status={componentTitle.status}>
+              <i className="fv-status-dot" />{statusMeta(componentTitle.status).short}
+            </span>
           </div>}
         </div>
-        <Menu position="bottom-end" shadow="md">
-          <Menu.Target><button type="button" className="icon-button is-small" aria-label="Разделы инспектора">
-            <Icon name="chevron-down" size={14} />
-          </button></Menu.Target>
-          <Menu.Dropdown>
-            {[['component', block || component ? 'Детали' : 'Обзор'], ['relationships', 'Связи'],
-              ['flows', 'Потоки'], ['history', 'История']].map(([value, label]) =>
-              <Menu.Item key={value} leftSection={tab === value ? <Icon name="check" size={13} /> : undefined}
-                onClick={() => { setTab(value); if (creating) props.cancelCreate() }}>{label}</Menu.Item>)}
-          </Menu.Dropdown>
-        </Menu>
         <button type="button" className="icon-button is-small" onClick={onClose} aria-label="Закрыть инспектор">
           <Icon name="close" size={15} />
         </button>
       </header>
+
+      {tab !== 'history' && tab !== 'flows' && <div className="inspector-tabs" role="group" aria-label="Разделы инспектора">
+        {sectionTabs.map(({ value, label, count }) => <button key={value} type="button"
+          aria-pressed={tab === value || (tab === 'relationships' && value === 'component-links')}
+          onClick={() => { props.clearFocusedRelationship(); setTab(value); if (creating) props.cancelCreate() }}>
+          {label}{count !== undefined && <small>{count}</small>}
+        </button>)}
+      </div>}
 
       {creating && <CreationCard creating={creating} editing={props.editingBlock} name={props.name} setName={props.setName} busy={props.busy}
         submit={props.create} cancel={props.cancelCreate} options={props.createOptions} option={props.createOption}
@@ -112,14 +125,13 @@ export function InspectorPanel(props: Props) {
 
       <div className="inspector-sections">
 
-        <div className="inspector-section" hidden={tab !== 'component'}>
+        <div className="inspector-section" hidden={tab !== 'component' && tab !== 'contents'}>
           {block ? <BlockDetails key={block.id} block={block} props={props} dependencies={dependencies} /> : component
             ? <ComponentInspector key={component.id} component={component} components={props.tree.components} blocks={props.blocks}
-              disabled={props.busy} readonly={readonly} placement={placement} diagram={view?.diagram.id}
+              showContents={tab === 'contents'} disabled={props.busy} readonly={readonly} placement={placement} diagram={view?.diagram.id}
               compactSummary={<CompactComponentSummary key={component.id} component={component} tree={props.tree}
-                view={view} relationships={props.relationships} contextQuery={props.contextQuery}
-                readonly={readonly} busy={props.busy} write={props.write} onSelect={props.select}
-                onRelationship={props.selectRelationship} />}
+                view={view} contextQuery={props.contextQuery}
+                readonly={readonly} busy={props.busy} write={props.write} onSelect={props.select} />}
               hasDetail={Boolean(detail)}
               onSelect={props.select} write={props.write} openDetail={openDetail}
               onDelete={component.c4Type && props.onDeleteComponent ? () => props.onDeleteComponent?.(component) : undefined}
@@ -146,20 +158,37 @@ export function InspectorPanel(props: Props) {
               </div>}
         </div>
 
+        {component && <div className="inspector-section" hidden={tab !== 'component-links'}>
+          {([true, false] as const).map(incoming => {
+            const items = links.filter(link => incoming ? link.targetId === component.id : link.sourceId === component.id)
+            return <section className="inspector-block" key={String(incoming)}>
+              <h3>{incoming ? 'Входящие' : 'Исходящие'}</h3>
+              {items.length ? <ul className="component-links">{items.map(link => {
+                const other = props.tree.components.find(item => item.id === (incoming ? link.sourceId : link.targetId))
+                return <li key={link.id}><button type="button" onClick={() => props.selectRelationship(link.id)}>
+                  <span><strong>{other?.name ?? link.name}</strong><br />{link.name}</span>
+                  <small>{protocolLabel(link.protocol)}</small>
+                </button></li>
+              })}</ul> : <p className="muted small">Связей нет</p>}
+            </section>
+          })}
+          {view && <div className="inspector-block"><Button variant="default" onClick={() => setTab('relationships')}>Все связи карты</Button></div>}
+        </div>}
+
         <div className="inspector-section" hidden={tab !== 'relationships'}>
           {props.focusedRelationship && <RelationshipProfile key={props.focusedRelationship.id}
             item={props.focusedRelationship} project={props.project} tree={props.tree} view={view} contextQuery={props.contextQuery}
-            readonly={readonly} busy={props.busy} write={props.write} close={props.clearFocusedRelationship} />}
+            readonly={readonly} mapReadonly={props.mapReadonly} busy={props.busy} write={props.write} close={props.clearFocusedRelationship} />}
           {!props.focusedRelationship && (view
             ? <RelationshipInspector view={view} all={props.relationships} blocks={props.blocks}
-              tree={props.tree} diagramPath={diagramPath} readonly={readonly}
+              tree={props.tree} diagramPath={diagramPath} readonly={readonly} mapReadonly={props.mapReadonly}
               busy={props.busy} write={props.write} />
             : <div className="empty-note"><p className="muted small">Откройте карту.</p></div>)}
         </div>
 
         <div className="inspector-section" hidden={tab !== 'flows'}>
           {view
-            ? <FlowInspector view={view} components={props.tree.components} readonly={readonly}
+            ? <FlowInspector key={view.diagram.id} view={view} components={props.tree.components} readonly={props.mapReadonly ?? readonly}
               busy={props.busy} write={props.write} setActiveStep={props.setActiveStep} />
             : <div className="empty-note"><p className="muted small">Откройте карту.</p></div>}
         </div>
@@ -195,8 +224,8 @@ function BlockDetails({ block, props, dependencies }: { block: Block; props: Pro
         {!props.readonly && <div className="block-detail-actions">
           <button type="button" className="icon-button is-small" disabled={props.busy} title="Переименовать блок"
             aria-label="Переименовать блок" onClick={() => props.onEditBlock(block)}><Icon name="pencil" size={15} /></button>
-          <button type="button" className="icon-button is-small" disabled={props.busy} title="Удалить блок"
-            aria-label="Удалить блок" onClick={() => props.onDeleteBlock(block)}><Icon name="trash" size={15} /></button>
+          <DeleteAction><button type="button" className="icon-button is-small" disabled={props.busy} title="Удалить блок"
+            aria-label="Удалить блок" onClick={() => props.onDeleteBlock(block)}><Icon name="trash" size={15} /></button></DeleteAction>
         </div>}
       </div>
       {members.length ? <div className="child-list">

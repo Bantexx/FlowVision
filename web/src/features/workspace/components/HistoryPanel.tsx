@@ -1,4 +1,4 @@
-import { Anchor, Text, Title } from '@mantine/core'
+import { Anchor, Text } from '@mantine/core'
 import { href } from '../../../app/routing'
 import type { Version } from '../../../shared/api/types'
 import { Icon } from '../../../shared/ui/icons'
@@ -12,13 +12,11 @@ export function HistoryPanel({ versions, project, diagram, version, openMap }: {
 }) {
   return <div className="inspector-body">
     <header className="inspector-head">
-      <span className="eyebrow">Публикации</span>
-      <Title order={2} className="inspector-title">История</Title>
       <p className="muted small">Каждая публикация фиксирует весь проект: карты, связи и шаги потоков.</p>
     </header>
     {!versions.length && <div className="empty-note">
       <span className="empty-note-icon"><Icon name="history" size={20} /></span>
-      <Text size="sm" className="muted">Опубликованных версий пока нет. Опубликуйте проект из верхней панели.</Text>
+      <Text size="sm" className="muted">Опубликованных версий пока нет.</Text>
     </div>}
     <div className="history-list">{versions.map(item => <Anchor key={item.id} className="history-row"
       href={href({ project, diagram, version: item.id })}

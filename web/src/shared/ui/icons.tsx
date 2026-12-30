@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react'
 
-export type IconName =
+export type IconName = 'menu' | 'star' | 'application' | 'server' | 'person'
   | 'map' | 'layers' | 'search' | 'plus' | 'chevron-down' | 'chevron-right'
   | 'close' | 'arrow-up-right' | 'link' | 'flow' | 'history' | 'sparkles'
   | 'panel-left' | 'info' | 'cube' | 'publish' | 'eye' | 'trash' | 'fit'
@@ -8,6 +8,11 @@ export type IconName =
   | 'database' | 'monitor' | 'globe' | 'code' | 'sun' | 'moon' | 'pencil'
 
 const paths: Record<IconName, React.ReactNode> = {
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  application: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M6 6.5h.1m3 0h.1M9.5 12.5 7 15l2.5 2.5m5-5 2.5 2.5-2.5 2.5" /></>,
+  server: <><rect x="3" y="4" width="18" height="6" rx="1.5" /><rect x="3" y="14" width="18" height="6" rx="1.5" /><path d="M7 7h.1m-.1 10h.1M11 7h6m-6 10h6" /></>,
+  person: <><circle cx="12" cy="7" r="3" /><path d="M5 20v-2a7 7 0 0 1 14 0v2z" /></>,
+  star: <path d="m12 2 3 6.6 7 1-5.1 5 .9 7L12 18.3l-6.1 3.3 1-7L2 9.6l7-1z" />,
   map: <>
     <path d="M4.5 6.5 9 4.8l6 2.4 4.5-1.7v11.6L15 19l-6-2.4-4.5 1.7z" />
     <path d="M9 4.8v11.8M15 7.2v11.8" />

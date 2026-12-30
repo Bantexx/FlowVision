@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FlowVision.Application;
 using FlowVision.Domain;
+using FlowVision.WebApi.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +40,10 @@ public sealed class DependencyTests
 
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.UseSetting("MigrateOnStart", "false").ConfigureServices(services =>
-                services.AddSingleton<IProjectStore>(new ReadStore(draft, snapshot, version))));
+            {
+                services.AddSingleton<IAccessMode>(new OpenAccess());
+                services.AddSingleton<IProjectStore>(new ReadStore(draft, snapshot, version));
+            }));
         using var http = factory.CreateClient();
         var path = $"/api/projects/{draft.Id}/dependencies";
         var direct = await http.GetFromJsonAsync<JsonElement>($"{path}/component/{payments.Id}?version={version}");
@@ -69,6 +73,11 @@ public sealed class DependencyTests
     }
 
     private static Guid RelationshipId(JsonElement item) => item.GetProperty("relationship").GetProperty("id").GetGuid();
+
+    private sealed class OpenAccess : IAccessMode
+    {
+        public Task<bool> RequiresSignIn(CancellationToken ct) => Task.FromResult(false);
+    }
 
     private sealed class ReadStore(Project draft, Project snapshot, Guid versionId) : IProjectStore
     {

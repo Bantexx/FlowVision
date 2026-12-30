@@ -27,6 +27,8 @@ internal static class ProjectEndpoints
             service.Diagram(id, diagramId, version, ct));
         project.MapPost("/diagrams", (Guid id, CreateDiagram input, ProjectsService service, CancellationToken ct) =>
             service.Change(id, input.Revision, p => p.AddDiagram(input.Name, input.ScopeId, input.ViewKind, input.IsPrimary), ct));
+        project.MapPut("/diagrams/{diagramId:guid}", (Guid id, Guid diagramId, RenameDiagram input, ProjectsService service, CancellationToken ct) =>
+            service.Change(id, input.Revision, p => p.RenameDiagram(diagramId, input.Name), ct));
         project.MapPut("/diagrams/{diagramId:guid}/display",
             (Guid id, Guid diagramId, SetDiagramDisplay input, ProjectsService service, CancellationToken ct) =>
                 service.Change(id, input.Revision, p => p.SetViewDisplay(diagramId, input.ShowStatuses, input.ShowTechnologies), ct));

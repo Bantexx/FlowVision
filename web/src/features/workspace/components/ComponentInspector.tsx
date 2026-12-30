@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Button, Group, NumberInput, Select, Text, Textarea, TextInput, Title } from '@mantine/core'
 import type { Block, Component, Diagram, Placement, Point } from '../../../shared/api/types'
-import { componentKinds, componentStatuses, kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
+import { componentKinds, componentStatuses, componentVisual, kindMeta, statusMeta } from '../../../shared/ui/componentMeta'
 import { c4TypeLabel, componentPath } from '../../../shared/ui/c4Meta'
 import { Icon } from '../../../shared/ui/icons'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 
 type Props = {
@@ -24,10 +25,11 @@ type Props = {
   position: (point: Point) => Promise<boolean>
   projectDetails?: ReactNode
   compactSummary?: ReactNode
+  showContents?: boolean
 }
 
 export function ComponentInspector({ component, components, blocks, disabled, readonly, placement, diagram,
-  hasDetail, onSelect, write, openDetail, openContext, canShow = true, onDelete, position, projectDetails, compactSummary }: Props) {
+  hasDetail, onSelect, write, openDetail, openContext, canShow = true, onDelete, position, projectDetails, compactSummary, showContents }: Props) {
   const [draft, setDraft] = useState({
     name: component.name,
     description: component.description,
@@ -93,6 +95,7 @@ export function ComponentInspector({ component, components, blocks, disabled, re
   </form>
 
   return <div className="inspector-body">
+    <div hidden={showContents === true}>
     {compactSummary ?? <header className="inspector-head">
       <Title order={2} className="sr-only">{component.name}</Title>
       <div className="chip-row">
@@ -109,14 +112,16 @@ export function ComponentInspector({ component, components, blocks, disabled, re
 
     {!component.c4Type && projectDetails}
 
-    {component.c4Type !== 'Person' && <section className="inspector-block">
+    </div>
+
+    {component.c4Type !== 'Person' && <section className="inspector-block" hidden={showContents === false}>
       <div className="block-head">
         <h3><Icon name="layers" size={14} /> Состав · {children.length}</h3>
       </div>
       {children.length
         ? <div className="child-list">{children.map(child => {
           const nested = components.filter(item => item.parentId === child.id).length
-          const childKind = kindMeta(child.kind)
+          const childKind = componentVisual(child)
           const childStatus = statusMeta(child.status).label
           return <button key={child.id} type="button" className="child-row" data-status={child.status} onClick={() => onSelect(child.id)}>
             <span className="child-glyph" style={{ color: childKind.color }}><Icon name={childKind.icon} size={13} /></span>
@@ -131,6 +136,7 @@ export function ComponentInspector({ component, components, blocks, disabled, re
       {openContext && <Button variant="subtle" disabled={disabled} onClick={openContext}>Контекст системы</Button>}
     </section>}
 
+    <div hidden={showContents === true}>
     {readonly ? !compactSummary && <div className="readonly-block">
       <Text size="sm" className="muted">{component.description || 'Описание не задано.'}</Text>
     </div> : <>
@@ -167,19 +173,20 @@ export function ComponentInspector({ component, components, blocks, disabled, re
           leftSection={<Icon name="grid" size={15} />}>
           {placement ? 'Обновить позицию' : 'Разместить на карте'}
         </Button>
-        {placement && <Button disabled={disabled} variant="subtle" color="red"
-          onClick={() => void write('/diagrams/' + diagram + '/placements/' + component.id, 'DELETE')}>Снять с карты</Button>}
+        {placement && <DeleteAction><Button disabled={disabled} variant="subtle" color="red"
+          onClick={() => void write('/diagrams/' + diagram + '/placements/' + component.id, 'DELETE')}>Снять с карты</Button></DeleteAction>}
         </form>
       </details>}
     </>}
     {component.c4Type && projectDetails}
 
-    {!readonly && <section className="inspector-danger">
+    {!readonly && <DeleteAction><section className="inspector-danger">
       <Button disabled={disabled} variant="subtle" color="red" leftSection={<Icon name="trash" size={15} />}
         onClick={() => {
           if (onDelete) onDelete()
           else if (window.confirm('Удалить компонент «' + component.name + '» из проекта?')) void write(path, 'DELETE')
         }}>Удалить из модели</Button>
-    </section>}
+    </section></DeleteAction>}
+    </div>
   </div>
 }

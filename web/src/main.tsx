@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { MantineProvider } from '@mantine/core'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/ibm-plex-sans'
@@ -8,6 +9,7 @@ import './styles/base.css'
 import './styles/app.css'
 import './styles/workspace.css'
 import './styles/canvas.css'
+import './styles/design-v8.css'
 import App from './app/App'
 import { theme } from './app/theme'
 import { readThemePreference } from './app/themePreference'

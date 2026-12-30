@@ -3,6 +3,7 @@ import { Button, Group, Select, Text } from '@mantine/core'
 import type { Tree } from '../../../shared/api/types'
 import { iconFor } from '../../../shared/ui/techIcons'
 import { Icon } from '../../../shared/ui/icons'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 
 export function TechnologyAssignments({ tree, kind, id, readonly, busy, write, compact }: {
@@ -25,9 +26,9 @@ export function TechnologyAssignments({ tree, kind, id, readonly, busy, write, c
   const editor = <div className="tag-fields">
       {assigned.map(item => <Group key={item.id} justify="space-between" gap={4}>
             <Text size="xs">{item.name}</Text>
-            {!readonly && <Button type="button" size="compact-xs" variant="subtle" disabled={busy}
+            {!readonly && <DeleteAction><Button type="button" size="compact-xs" variant="subtle" disabled={busy}
               aria-label={'Снять назначение ' + item.name}
-              onClick={() => void write(path + item.id, 'DELETE')}>Снять</Button>}
+              onClick={() => void write(path + item.id, 'DELETE')}>Снять</Button></DeleteAction>}
       </Group>)}
       {readonly ? !ids.size && <Text size="xs">Технологии не назначены</Text>
         : <Select label="Добавить технологию" size="xs" searchable value={null} disabled={busy}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, ColorInput, Group, Modal, Select, Stack, TextInput } from '@mantine/core'
 import type { TagGroup, TagValue, Tree } from '../../../shared/api/types'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 import { SliceSwatch } from './SliceSwatch'
 
@@ -23,9 +24,9 @@ export function TagCatalog({ tree, busy, close, write }: { tree: Tree; busy: boo
           if (saved) setSelected(saved.id)
           return Boolean(saved)
         }}>
-        {group && <Button type="button" size="xs" variant="subtle" color="red" disabled={busy} onClick={async () => {
+        {group && <DeleteAction><Button type="button" size="xs" variant="subtle" color="red" disabled={busy} onClick={async () => {
           if (window.confirm('Удалить группу и все её назначения?') && await write(groupPath, 'DELETE')) setSelected(null)
-        }}>Удалить группу</Button>}
+        }}>Удалить группу</Button></DeleteAction>}
       </TagForm>
       {group && <>
         {values.map(value => <Group key={value.id} justify="space-between" wrap="wrap">
@@ -33,12 +34,12 @@ export function TagCatalog({ tree, busy, close, write }: { tree: Tree; busy: boo
           <Group gap={4}>
             <Button type="button" size="compact-xs" variant="subtle" onClick={() => setEditing(value.id)}
               aria-label={'Изменить значение ' + value.name}>Изменить</Button>
-            <Button type="button" size="compact-xs" variant="subtle" color="red" disabled={busy}
+            <DeleteAction><Button type="button" size="compact-xs" variant="subtle" color="red" disabled={busy}
               aria-label={'Удалить значение ' + value.name}
               onClick={() => {
                 if (window.confirm('Удалить значение и снять его назначения?'))
                   void write(groupPath + '/values/' + value.id, 'DELETE')
-              }}>Удалить</Button>
+              }}>Удалить</Button></DeleteAction>
           </Group>
         </Group>)}
         <ValueForm key={group.id + ':' + (editing ?? 'new-value')} value={values.find(item => item.id === editing)}

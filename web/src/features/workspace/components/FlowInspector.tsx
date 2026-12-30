@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Group, Select, Text, TextInput } from '@mantine/core'
 import type { Component, DiagramView, Flow } from '../../../shared/api/types'
 import { Icon } from '../../../shared/ui/icons'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 
 export function FlowInspector({ view, components, readonly, busy, write, setActiveStep }: {
@@ -44,14 +45,12 @@ export function FlowInspector({ view, components, readonly, busy, write, setActi
     setSteps(replacement)
   }
 
-  return <div className="inspector-body">
-    <header className="inspector-head">
-      <span className="eyebrow">Карта</span>
-      <h2 className="inspector-title">Потоки</h2>
-      <p className="muted small">Упорядоченный маршрут по связям карты. Шаг подсвечивает участников на полотне.</p>
-    </header>
+  return <div className="inspector-body flows">
+    <p className="muted small">{view.flows.length ? 'Выберите шаг, чтобы подсветить участников на карте.'
+      : readonly ? 'На этой карте ещё нет потоков.' : view.relationships.length
+        ? 'Создайте поток, выбрав связи карты в нужном порядке.' : 'Чтобы создать поток, сначала соедините компоненты на карте.'}</p>
 
-    <Select label="Поток" placeholder="Выберите поток" data={view.flows.map(item => ({ value: item.id, label: item.name }))}
+    <Select label="Поток" placeholder={view.flows.length ? 'Выберите поток' : 'Потоков пока нет'} disabled={!view.flows.length} data={view.flows.map(item => ({ value: item.id, label: item.name }))}
       value={selected} onChange={select} clearable />
     {flow && <>
       <div className="flow-meta"><span className="chip"><Icon name="cube" size={12} />{components.find(item => item.id === flow.ownerId)?.name ?? 'Проект'}</span>
@@ -62,14 +61,13 @@ export function FlowInspector({ view, components, readonly, busy, write, setActi
       </li>)}</ol>
       {!readonly && !editing && <Group gap="xs">
         <Button disabled={busy} size="xs" variant="default" onClick={() => edit(flow)}>Изменить поток</Button>
-        <Button disabled={busy} size="xs" variant="subtle" color="red" onClick={async () => {
+        <DeleteAction><Button disabled={busy} size="xs" variant="subtle" color="red" onClick={async () => {
           if (window.confirm('Удалить поток «' + flow.name + '»?') && await write('/flows/' + flow.id, 'DELETE')) select(null)
-        }}>Удалить поток</Button>
+        }}>Удалить поток</Button></DeleteAction>
       </Group>}
     </>}
     {!readonly && !editing && <Button disabled={busy || !view.relationships.length} variant="light"
       leftSection={<Icon name="plus" size={15} />} onClick={() => { select(null); edit() }}>Новый поток</Button>}
-    {!view.relationships.length && <Text size="sm" className="muted">Шаги потока выбирают из связей этой карты.</Text>}
     {!readonly && editing && <form className="inspector-form" onSubmit={async event => {
       event.preventDefault()
       const saved = await write<Flow>(flow ? '/flows/' + flow.id : '/flows', flow ? 'PUT' : 'POST',

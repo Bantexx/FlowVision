@@ -16,6 +16,7 @@ export type FlowEdgeData = {
   protocol?: RelationshipProtocol
   active: boolean
   dimmed?: boolean
+  highlighted?: boolean
   bend?: Point
   presentation?: RelationshipStyle
   automatic?: RelationshipShape
@@ -65,7 +66,7 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
   const hoveredEdge = useHoveredEdge()
   const edgeHovered = hoveredEdge === id
   const hoveredNode = useLinkedHover()
-  const lit = Boolean(hoveredNode) && (data?.sourceId === hoveredNode || data?.targetId === hoveredNode)
+  const lit = hoveredNode ? data?.sourceId === hoveredNode || data?.targetId === hoveredNode : data?.highlighted
   const faded = Boolean(hoveredNode) && !lit
   const zoom = useStore(state => state.transform[2])
   const cards = useStore(canvasCardBounds, sameBounds)
@@ -109,7 +110,7 @@ export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
   const fullLabel = [protocol.trim(), data?.label?.trim()].filter(Boolean).join(' · ')
   const characters = Array.from(fullLabel)
   const shortLabel = characters.length > 24 ? characters.slice(0, 23).join('').trimEnd() + '…' : fullLabel
-  const revealed = Boolean(selected || edgeHovered || labelPreview)
+  const revealed = Boolean(selected || edgeHovered || labelPreview || data?.highlighted)
   useLayoutEffect(() => {
     const svg = metric.current
     const button = labelButton.current

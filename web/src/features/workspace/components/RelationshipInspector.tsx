@@ -3,18 +3,20 @@ import { Button, Group, Select, Text, TextInput } from '@mantine/core'
 import type { Block, Tree, DiagramView, Relationship, RelationshipProtocol } from '../../../shared/api/types'
 import { presentComponents } from '../../../shared/api/types'
 import { Icon } from '../../../shared/ui/icons'
+import { DeleteAction } from '../../../shared/access'
 import { protocolLabel, relationshipProtocols } from '../../../shared/ui/protocolMeta'
 import type { Write } from '../types'
 import { TagAssignments } from './TagAssignments'
 import { TechnologyAssignments } from './TechnologyAssignments'
 
-export function RelationshipInspector({ view, all, blocks, tree, diagramPath, readonly, busy, write }: {
+export function RelationshipInspector({ view, all, blocks, tree, diagramPath, readonly, mapReadonly = readonly, busy, write }: {
   view: DiagramView
   all: Relationship[]
   blocks: Block[]
   tree: Tree
   diagramPath: string
   readonly: boolean
+  mapReadonly?: boolean
   busy: boolean
   write: Write
 }) {
@@ -50,7 +52,7 @@ export function RelationshipInspector({ view, all, blocks, tree, diagramPath, re
       <p className="muted small">Выберите связь на холсте, чтобы изменить её свойства или оформление.</p>
     </header>
 
-    {!readonly && <form className="inspector-form" onSubmit={async event => {
+    {!mapReadonly && <form className="inspector-form" onSubmit={async event => {
       event.preventDefault()
       if (await write(path, 'POST', { name, sourceId: source, targetId: target, protocol })) {
         setName(''); setSource(null); setTarget(null); setProtocol('Other')
@@ -88,18 +90,18 @@ export function RelationshipInspector({ view, all, blocks, tree, diagramPath, re
             </Group>
           </div>}
         </div>
-        {!readonly && editing !== item.id && <Group gap={4} className="relation-actions">
-          <button type="button" className="icon-button is-small" aria-label={'Изменить надпись: ' + item.name}
+        {!mapReadonly && editing !== item.id && <Group gap={4} className="relation-actions">
+          {!readonly && <button type="button" className="icon-button is-small" aria-label={'Изменить надпись: ' + item.name}
             onClick={() => { setEditing(item.id); setLabel(item.name); setEditProtocol(item.protocol) }}>
             <Icon name="pencil" size={12} />
-          </button>
-          <Button disabled={busy} size="compact-xs" variant="subtle"
-            onClick={() => void write(path + '/' + item.id, 'DELETE')}>Скрыть с карты</Button>
+          </button>}
+          <DeleteAction><Button disabled={busy} size="compact-xs" variant="subtle"
+            onClick={() => void write(path + '/' + item.id, 'DELETE')}>Скрыть с карты</Button></DeleteAction>
         </Group>}
       </div>)}</div>
     </section>
 
-    {(!readonly || Boolean(tree.tagGroups?.length || tree.technologies?.length)) && all.length > 0 && <section className="inspector-block">
+    {(!mapReadonly || Boolean(tree.tagGroups?.length || tree.technologies?.length)) && all.length > 0 && <section className="inspector-block">
       <div className="block-head"><h3>Связи проекта · {all.length}</h3></div>
       <div className="relation-list">{all.map(item => <div className="relation-row" key={item.id}>
         <span className="relation-glyph"><Icon name="link" size={13} /></span>
@@ -111,12 +113,12 @@ export function RelationshipInspector({ view, all, blocks, tree, diagramPath, re
             <TechnologyAssignments tree={tree} kind="relationships" id={item.id} readonly={readonly} busy={busy} write={write} />
           </>}
         </div>
-        {!readonly && <Group gap={4} className="relation-actions">
+        {!mapReadonly && <Group gap={4} className="relation-actions">
           {view.availableRelationships.some(candidate => candidate.id === item.id) && <Button disabled={busy}
             size="compact-xs" variant="light" onClick={() => void write(path + '/' + item.id, 'PUT')}>Показать на карте</Button>}
-          <Button disabled={busy} size="compact-xs" variant="subtle" color="red" onClick={() => {
+          {!readonly && <DeleteAction><Button disabled={busy} size="compact-xs" variant="subtle" color="red" onClick={() => {
             if (window.confirm('Удалить связь «' + item.name + '» из проекта?')) void write('/relationships/' + item.id, 'DELETE')
-          }}>Удалить связь</Button>
+          }}>Удалить связь</Button></DeleteAction>}
         </Group>}
       </div>)}</div>
     </section>}

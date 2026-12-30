@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Group, Text, Textarea, TextInput } from '@mantine/core'
 import { api } from '../../../shared/api/client'
+import { DeleteAction } from '../../../shared/access'
 import type { Write } from '../types'
 
 type Binding = { id: string; repository: string; branch: string; path: string }
@@ -114,7 +115,7 @@ function BindingForm({ binding, busy, save, remove }: {
       <Button type="submit" size="xs" disabled={busy || !fields.repository.trim() || !fields.branch.trim() || !fields.path.trim()}>
         Сохранить привязку
       </Button>
-      {binding && <Button type="button" size="xs" variant="subtle" disabled={busy} onClick={remove}>Снять привязку</Button>}
+      {binding && <DeleteAction><Button type="button" size="xs" variant="subtle" disabled={busy} onClick={remove}>Снять привязку</Button></DeleteAction>}
     </Group>
   </form>
 }

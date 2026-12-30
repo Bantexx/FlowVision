@@ -287,7 +287,19 @@ public sealed partial class Project
             .ToArray();
     }
 
-    /// <summary>Removes the whole map: its cards, visible links and flows. Components stay in the project.</summary>
+    /// <summary>Renames a map while preserving its identifier and scoped C4 name uniqueness.</summary>
+    public Diagram RenameDiagram(Guid id, string name)
+    {
+        var original = Diagram(id);
+        var renamed = original with { Name = RequiredName(name) };
+        Require(!IsC4 || original.ScopeId == null || !Diagrams.Any(d => d.Id != id &&
+            d.ScopeId == original.ScopeId && d.ViewKind == original.ViewKind &&
+            string.Equals(d.Name, renamed.Name, StringComparison.OrdinalIgnoreCase)), "Такое имя вида уже занято.");
+        Diagrams[Diagrams.IndexOf(original)] = renamed;
+        return renamed;
+    }
+
+    /// <summary>Removes the map, its cards, visible links and flows. Components stay in the project.</summary>
     public Diagram RemoveDiagram(Guid id)
     {
         var diagram = Diagram(id);

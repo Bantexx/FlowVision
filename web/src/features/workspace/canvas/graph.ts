@@ -335,6 +335,7 @@ export function toGraph({ view, components, blocks = [], selected, activeStep, e
         animated: isActive,
         interactionWidth: 28,
         data: { label: relationship.name, protocol: relationship.protocol, active: isActive, dimmed,
+          highlighted: Boolean(selected && (relationship.sourceId === selected || relationship.targetId === selected)),
           sourceId: endpointIds.get(relationship.sourceId), targetId: endpointIds.get(relationship.targetId),
           bend: bends.get(relationship.id), presentation: style, automatic, saveStyle, selectEdge,
           selected: relationship.id === selectedEdge, spread, geometryDisabled, slice: value },

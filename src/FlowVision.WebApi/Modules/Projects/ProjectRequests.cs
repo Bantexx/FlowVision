@@ -4,6 +4,7 @@ using FlowVision.Domain;
 namespace FlowVision.WebApi.Modules.Projects;
 
 public sealed record CreateProject(string Name, bool IsC4 = false);
+public sealed record RenameDiagram(string Name, [property: JsonRequired] int Revision);
 public sealed record CreateDiagram(string Name, [property: JsonRequired] int Revision,
     Guid? ScopeId = null, C4ViewKind? ViewKind = null, bool IsPrimary = true);
 public sealed record SetDiagramDisplay(bool ShowStatuses, bool ShowTechnologies, [property: JsonRequired] int Revision);
